@@ -1,0 +1,25 @@
+.lotkeys-vhc [hidden] { display: none; }
+.lotkeys-vhc label { display: grid; gap: 4px; }
+.lotkeys-vhc h3 { margin: 14px 0 8px; }
+.lotkeys-vhc small:empty { display: none; }
+.lotkeys-vhc [data-results] { display: grid; gap: 5px; margin: 6px 0; }
+.lotkeys-vhc [data-results] button { text-align: left; }
+.lotkeys-vhc [data-selected] { margin: 8px 0; overflow-wrap: anywhere; }
+.vhc-reports, .vhc-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.vhc-reports section, .vhc-row { border: 1px solid var(--line, #7775); border-radius: 10px; padding: 10px; }
+.vhc-reports :is(label, button, details) { margin-top: 8px; }
+.vhc-reports :is(input, select), .vhc-fields input { min-width: 0; width: 100%; }
+.vhc-reports summary { cursor: pointer; }
+.vhc-row { margin: 6px 0; }
+.vhc-row .vhc-fields { margin-top: 8px; }
+.lotkeys-vhc .vhc-question {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+}
+.vhc-question small { grid-column: 1 / -1; }
+.lotkeys-vhc [type="submit"] { margin-top: 14px; }

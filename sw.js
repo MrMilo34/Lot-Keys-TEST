@@ -1,4 +1,4 @@
-const CACHE='lotkeys-app-v095050-reliability-preview';
+const CACHE='lotkeys-app-v095051-vhc-filler-preview';
 const LOTKEYS_CACHE_PREFIXES=['lotkeys-drive-test-','lotkeys-app-'];
 const CORE=[
   './',
@@ -7,6 +7,10 @@ const CORE=[
   './lotkeys-reliability.js',
   './lotkeys-compare-ui.js',
   './lotkeys-compare.css',
+  './lotkeys-vhc.js',
+  './lotkeys-vhc-ui.js',
+  './lotkeys-vhc.css',
+  './assets/amvic-vehicle-history-checklist.pdf',
   './install.html',
   './privacy.html',
   './terms.html',

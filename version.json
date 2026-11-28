@@ -1,17 +1,17 @@
 {
   "app": "LotKeys",
-  "version": "0.9.5.50",
-  "build": "095050",
-  "release": "reliability-preview",
+  "version": "0.9.5.51",
+  "build": "095051",
+  "release": "vhc-filler-preview",
   "channel": "test",
   "canonicalUrl": "https://mrmilo34.github.io/Lot-Keys-TEST/",
-  "serviceWorkerCache": "lotkeys-app-v095050-reliability-preview",
-  "basedOn": "TEST .49 a3cbd0a; signed Android .46 preserved",
+  "serviceWorkerCache": "lotkeys-app-v095051-vhc-filler-preview",
+  "basedOn": "TEST .50 39e89f0; signed Android .46 preserved",
   "androidConnectorVersion": "0.9.5.46",
-  "preparedAt": "2026-11-18",
+  "preparedAt": "2026-11-28",
   "androidConnectorDownloadUrl": "https://mrmilo34.github.io/Lot-Keys-TEST/downloads/LotKeys-Connector-TEST-V0.9.5.46.apk",
   "originVerificationUrl": "https://mrmilo34.github.io/.well-known/assetlinks.json",
-  "releaseScope": "partial-reliability-test-preview",
+  "releaseScope": "vhc-filler-test-preview",
   "automaticWebsiteSearch": false,
   "lotkeysDriveAuthorizationVerified": false,
   "lotkeysDriveRenewalVerified": false,
@@ -21,6 +21,7 @@
   "knownLimitations": [
     "Regular-user submissions remain browser-dependent; preparation screen wake is best effort.",
     "Paired-PC higher-authority report needs its exact error for diagnosis; only definite relay 401 renewal is addressed.",
-    "Automatic Compare remains blocked by approved source access, report rights and private backend."
+    "Automatic Compare remains blocked by approved source access, report rights and private backend.",
+    "VHC Filler uses authorized CARFAX imports. Report-based No suggestions require review. Live Administration approval and Android PDF downloads still need pilot verification."
   ]
 }
