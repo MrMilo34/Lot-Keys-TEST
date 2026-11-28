@@ -1,12 +1,12 @@
 {
   "app": "LotKeys",
-  "version": "0.9.5.52",
-  "build": "095052",
+  "version": "0.9.5.53",
+  "build": "095053",
   "release": "vhc-filler-preview",
   "channel": "test",
   "canonicalUrl": "https://mrmilo34.github.io/Lot-Keys-TEST/",
-  "serviceWorkerCache": "lotkeys-app-v095052-vhc-filler-preview",
-  "basedOn": "TEST .51 25b3c5b; signed Android .46 preserved",
+  "serviceWorkerCache": "lotkeys-app-v095053-vhc-filler-preview",
+  "basedOn": "TEST .52 e66e0dc; signed Android .46 preserved",
   "androidConnectorVersion": "0.9.5.46",
   "preparedAt": "2026-11-28",
   "androidConnectorDownloadUrl": "https://mrmilo34.github.io/Lot-Keys-TEST/downloads/LotKeys-Connector-TEST-V0.9.5.46.apk",
@@ -22,6 +22,6 @@
     "Regular-user submissions remain browser-dependent; preparation screen wake is best effort.",
     "Paired-PC higher-authority report needs its exact error for diagnosis; only definite relay 401 renewal is addressed.",
     "Automatic Compare remains blocked by approved source access, report rights and private backend.",
-    "VHC requires an authorized CARFAX import. Review report-based suggestions, especially the Alberta inspection requirement. Live approval, Store setting sync and Android PDF downloads still need pilot verification."
+    "VHC Apply From Sources reads authorized CARFAX files and pasted report text. CARFAX links open the report. Live approval, Store setting sync and Android PDF downloads still need pilot verification."
   ]
 }

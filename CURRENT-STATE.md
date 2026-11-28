@@ -1,3 +1,17 @@
+# LotKeys TEST .53 — Apply From Sources
+
+Base TEST .52 is `e66e0dcfcd98cee8eccd4ffba671fba0c9438454`.
+Web build 095053. See RELEASE-0.9.5.53.md for scope and checks.
+
+- VHC Filler uses the existing LotKeys fields and responsive controls. Apply
+  From Sources reads the selected CARFAX and inspection together. It preserves
+  edits and reports how many of the 13 history questions are answered.
+- Report links open CARFAX. A report file, saved CARFAX document or pasted
+  report text supplies the information. URL-only reading requires an approved
+  CARFAX integration.
+- Annotations such as (SS) remain in the VIN field. Report matching compares
+  the underlying VIN and continues to reject mismatches.
+
 # LotKeys TEST .52 — CARFAX coverage and licensed business name
 
 Base TEST .51 is `25b3c5ba621069b0c63f8bccfbae2dd3b9ebac43`. Web build

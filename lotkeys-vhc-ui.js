@@ -115,7 +115,7 @@
   }
 
   function textField(key) {
-    return `<label>${vhc.textFields[key]}<input type="text" name="${key}" maxlength="160"><small data-source="${key}"></small></label>`;
+    return `<div class="field"><label for="vhc-${key}">${vhc.textFields[key]}</label><input type="text" id="vhc-${key}" name="${key}" maxlength="160" aria-describedby="vhc-source-${key}"><small class="vhc-help" id="vhc-source-${key}" data-source="${key}"></small></div>`;
   }
 
   function reviewHtml() {
@@ -125,14 +125,15 @@
       12: ['inspection_details_1', 'inspection_details_2', 'inspection_details_3']
     };
     return `
+      <h3>Vehicle details</h3>
       <div class="vhc-fields">${Object.keys(vhc.textFields).slice(0, 7).map(textField).join('')}</div>
-      <h3>Vehicle history</h3>
+      <div class="vhc-review-heading"><h3>Vehicle history</h3><span class="vhc-help" data-answer-count></span></div>
       <p class="small" data-damage-review hidden>Review the suggested answers against the vehicle’s known history. CARFAX only includes records it received.</p>
       ${vhc.questions.map((question, index) => {
         const key = vhc.questionKey(index + 1);
-        return `<div class="vhc-row"><label class="vhc-question">${question}
-          <select name="${key}"><option value="">Blank</option><option>Yes</option><option>No</option></select>
-          <small data-source="${key}"></small></label>
+        return `<div class="vhc-row"><div class="vhc-question field"><label for="vhc-${key}">${question}</label>
+          <select id="vhc-${key}" name="${key}" aria-describedby="vhc-source-${key}"><option value="">Blank</option><option>Yes</option><option>No</option></select>
+          <small class="vhc-help" id="vhc-source-${key}" data-source="${key}"></small></div>
           ${extras[index + 1] ? `<div class="vhc-fields">${extras[index + 1].map(textField).join('')}</div>` : ''}
         </div>`;
       }).join('')}
@@ -144,35 +145,65 @@
     modalBody.innerHTML = `
       <div class="lotkeys-vhc">
         <div class="modal-head"><h2>Vehicle History Checklist</h2><button class="close" type="button" aria-label="Close">×</button></div>
-        <label>Find a Vehicle Profile
-          <input class="search" type="search" data-search placeholder="Year, make, model, stock # or VIN" autocomplete="off">
-        </label>
+        <div class="field">
+          <label for="vhc-search">Find a Vehicle Profile</label>
+          <input id="vhc-search" type="search" data-search placeholder="Year, make, model, stock # or VIN" autocomplete="off">
+        </div>
         <div data-results></div>
         <div data-selected class="small" aria-live="polite"></div>
         <section data-checklist hidden>
-          <div class="vhc-reports">
-            <section>
-              <h3>CARFAX</h3>
-              <label>Report URL <input type="url" data-url></label>
-              <a data-open-report target="_blank" rel="noopener noreferrer" hidden>Open CARFAX</a>
-              <label>Choose a report file <input data-upload="history" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp"></label>
-              <details><summary>Paste report text</summary>
-                <label>Report text <textarea data-report-text rows="4"></textarea></label>
-                <button class="btn ghost" type="button" data-read-text>Read report text</button>
-              </details>
-            </section>
-            <section>
-              <h3>AMVIC inspection</h3>
-              <label>Choose an inspection file <input data-upload="inspection" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp"></label>
-              <label>Use a Vehicle Profile document <select data-documents><option value="">Choose a document</option></select></label>
-              <button class="btn ghost" type="button" data-read-document disabled>Read selected document</button>
-              <button class="btn ghost" type="button" data-submit hidden>Submit inspection for Administration approval</button>
-            </section>
+          <fieldset data-source-inputs class="vhc-source-inputs">
+            <legend>Sources</legend>
+            <div class="vhc-reports">
+              <section class="vhc-source-card" aria-labelledby="vhc-carfax-heading">
+                <h3 id="vhc-carfax-heading">CARFAX</h3>
+                <div class="field">
+                  <label for="vhc-report-url">Report link</label>
+                  <div class="vhc-link-row">
+                    <input id="vhc-report-url" type="url" data-url placeholder="Paste a CARFAX link" autocomplete="off">
+                    <a class="btn ghost" data-open-report target="_blank" rel="noopener noreferrer" hidden>Open CARFAX</a>
+                  </div>
+                  <p class="vhc-help">Open the report, then attach its PDF or paste the report text.</p>
+                </div>
+                <div class="field">
+                  <label for="vhc-history-file">Report file</label>
+                  <input id="vhc-history-file" data-upload="history" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp">
+                </div>
+                <div class="field" data-history-picker hidden>
+                  <label for="vhc-history-document">CARFAX on Vehicle Profile</label>
+                  <select id="vhc-history-document" data-history-documents></select>
+                </div>
+                <details data-paste>
+                  <summary>Paste report text</summary>
+                  <div class="field">
+                    <label class="vhc-sr-only" for="vhc-report-text">CARFAX report text</label>
+                    <textarea id="vhc-report-text" data-report-text rows="5" placeholder="Paste the full report, including Registration and Detailed History."></textarea>
+                  </div>
+                </details>
+              </section>
+              <section class="vhc-source-card" aria-labelledby="vhc-inspection-heading">
+                <h3 id="vhc-inspection-heading">AMVIC inspection</h3>
+                <div class="field">
+                  <label for="vhc-inspection-document">Vehicle Profile document</label>
+                  <select id="vhc-inspection-document" data-documents><option value="">Choose a document</option></select>
+                </div>
+                <div class="field">
+                  <label for="vhc-inspection-file">Or upload an inspection</label>
+                  <input id="vhc-inspection-file" data-upload="inspection" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp">
+                </div>
+                <button class="btn ghost" type="button" data-submit hidden>Submit inspection for Administration approval</button>
+              </section>
+            </div>
+          </fieldset>
+          <div class="vhc-apply">
+            <button class="btn primary" type="button" data-apply-sources>Apply From Sources</button>
+            <p class="vhc-help" role="status" data-status></p>
           </div>
-          <p class="small" role="status" data-status></p>
           <form data-review>${reviewHtml()}
-            <button class="btn primary" type="submit">Save checklist PDF</button>
-            <p class="small" role="status" data-save-status></p>
+            <div class="vhc-save">
+              <button class="btn primary" type="submit">Save checklist PDF</button>
+              <p class="vhc-help" role="status" data-save-status></p>
+            </div>
           </form>
         </section>
       </div>`;
@@ -182,14 +213,20 @@
     const results = get('[data-results]');
     const review = get('[data-review]');
     const docs = get('[data-documents]');
+    const historyDocs = get('[data-history-documents]');
+    const historyUpload = get('[data-upload="history"]');
+    const inspectionUpload = get('[data-upload="inspection"]');
+    const reportText = get('[data-report-text]');
+    const applyButton = get('[data-apply-sources]');
+    const sourceInputs = get('[data-source-inputs]');
+    const pending = new Set();
+    const queuedInspections = new WeakSet();
     const saveButton = review.querySelector('button[type=submit]');
     const submit = get('[data-submit]');
     const status = get('[data-status]');
-    const readDocument = get('[data-read-document]');
     const reportLink = get('[data-open-report]');
     const reportUrl = get('[data-url]');
     let selected, revision = 0, searchRevision = 0;
-    const imports = { inspection: 0, history: 0 };
     let reports, edits, inspectionFile, documents = [], businessName = '', businessNameUnavailable = false;
     const businessNameResult = getBusinessName().then(name => ({ name })).catch(() => ({ name: '', unavailable: true }));
 
@@ -213,13 +250,20 @@
       showEvidenceReviewNote();
       for (const control of review.elements) {
         if (!control.name) continue;
-        control.value = values[control.name] ?? '';
+        const next = values[control.name] ?? '';
+        if (control.value !== next) control.value = next;
         const defaultBusinessHint = businessNameUnavailable ?
           'Store name could not be loaded. Enter the licensed name for this checklist.' :
           'Enter the licensed name, or set the Store default in Admin Level 2.';
         const showHint = control.name === 'business_name' && !control.value && !Object.hasOwn(edits, 'business_name');
         get(`[data-source="${control.name}"]`).textContent = sources[control.name] || (showHint ? defaultBusinessHint : '');
       }
+      updateAnswerCount();
+    }
+
+    function updateAnswerCount() {
+      const answered = vhc.questions.filter((_, index) => review.elements.namedItem(vhc.questionKey(index + 1)).value).length;
+      get('[data-answer-count]').textContent = `${answered} of ${vhc.questions.length} answered`;
     }
 
     async function selectProfile(profile) {
@@ -230,6 +274,13 @@
       edits = {};
       documents = [];
       inspectionFile = null;
+      pending.clear();
+      sourceInputs.disabled = false;
+      applyButton.disabled = false;
+      applyButton.textContent = 'Apply From Sources';
+      get('[data-paste]').open = false;
+      get('[data-history-picker]').hidden = true;
+      historyDocs.replaceChildren();
       results.replaceChildren();
       get('[data-selected]').textContent = [profileName(profile), profile.stock && 'STK# ' + profile.stock, profile.vin].filter(Boolean).join(' · ');
       get('[data-checklist]').hidden = false;
@@ -240,9 +291,8 @@
       updateLink();
       root.querySelectorAll('[data-upload], [data-report-text]').forEach(control => { control.value = ''; });
       updateReview();
-      status.textContent = 'Review the suggested values and complete any missing answers.';
+      status.textContent = '';
       docs.replaceChildren(new Option('Loading documents…', ''));
-      readDocument.disabled = true;
       void businessNameResult.then(({ name, unavailable }) => {
         if (!isCurrent(version)) return;
         businessName = name;
@@ -254,7 +304,19 @@
         if (!isCurrent(version)) return;
         documents = available.filter(file => vhc.reportFormat(file) && !(Number(file.size) > maxFileBytes));
         docs.replaceChildren(new Option(documents.length ? 'Choose a document' : 'No readable profile documents', ''));
-        documents.forEach((file, index) => docs.add(new Option(file.name, String(index))));
+        historyDocs.add(new Option('Choose a CARFAX report', ''));
+        documents.forEach((file, index) => {
+          const menu = /\bcar[ -]?fax\b/i.test(file.name.replace(/_/g, ' ')) ? historyDocs : docs;
+          menu.add(new Option(file.name, String(index)));
+        });
+        if (historyDocs.options.length > 1) {
+          get('[data-history-picker]').hidden = false;
+          if (historyDocs.options.length === 2 && !sourceFor('history')) {
+            historyDocs.selectedIndex = 1;
+            pending.add('history');
+          }
+        }
+        if (docs.options.length === 1) docs.options[0].textContent = 'No inspection documents found';
       } catch {
         if (isCurrent(version)) docs.replaceChildren(new Option('Documents unavailable · choose a file instead', ''));
       }
@@ -286,46 +348,108 @@
       }
     }
 
-    async function importReport(kind, label, read, contributionFile) {
-      if (!selected) return;
-      const version = revision;
-      const run = ++imports[kind];
-      const current = () => isCurrent(version) && run === imports[kind];
-      let canSubmit = false;
+    function markSourceChanged(kind) {
+      delete reports[kind];
+      pending.add(kind);
       if (kind === 'inspection') {
         inspectionFile = null;
         submit.hidden = true;
       }
-      status.textContent = `Reading ${label}…`;
+      updateReview();
+      get('[data-save-status]').textContent = '';
+      status.textContent = 'Select Apply From Sources to read your changes.';
+    }
+
+    function sourceFor(kind) {
+      const history = kind === 'history';
+      const file = (history ? historyUpload : inspectionUpload).files[0];
+      const menu = history ? historyDocs : docs;
+      const document = menu.value ? documents[Number(menu.value)] : null;
+      if (file) return { label: file.name, file };
+      if (document) return { label: document.name, document };
+      if (history && reportText.value.trim()) return { label: 'Pasted CARFAX report', text: reportText.value.trim() };
+      return null;
+    }
+
+    async function applySources() {
+      if (!selected || applyButton.disabled) return;
+      const profile = selected;
+      const version = revision;
+      const current = () => isCurrent(version);
+      const sources = ['history', 'inspection'].flatMap(kind => {
+        const source = sourceFor(kind);
+        return source ? [{ kind, ...source }] : [];
+      });
+      if (!sources.length) {
+        status.textContent = 'Attach a report or paste the CARFAX text, then apply.';
+        if (vhc.safeReportUrl(reportUrl.value)) {
+          get('[data-paste]').open = true;
+          reportText.focus();
+        }
+        return;
+      }
+
+      applyButton.disabled = true;
+      sourceInputs.disabled = true;
+      applyButton.textContent = 'Reading sources…';
+      get('[data-save-status]').textContent = '';
+      const messages = [];
+      let applied = 0;
       try {
         await checkScope();
-        if (!current()) return;
-        const text = await read(progress => {
-          if (current()) status.textContent = progress.stage || `Reading ${label}…`;
-        }, current);
+        for (const source of sources) {
+          if (!current()) return;
+          const { kind, label, document, text } = source;
+          status.textContent = `Reading ${label}…`;
+          delete reports[kind];
+          if (kind === 'inspection') {
+            inspectionFile = null;
+            submit.hidden = true;
+          }
+          try {
+            let file = source.file;
+            if (document) {
+              const blob = await getDocument(document);
+              if (!current()) return;
+              file = new File([blob], document.name, { type: document.type || blob.type });
+            }
+            const read = text ?? await readFile(file, scan, progress => {
+              if (current()) status.textContent = `${label} · ${progress.stage || 'Reading'}`;
+            }, current, kind === 'inspection' ? profile : undefined);
+            if (!current()) return;
+            await checkScope();
+            if (!current()) return;
+            const evidence = vhc.reportEvidence(kind, read, profile);
+            if (kind === 'inspection' && source.file && !evidence.vinMismatch && !queuedInspections.has(source.file)) {
+              inspectionFile = source.file;
+              submit.hidden = false;
+              submit.disabled = false;
+            }
+            if (evidence.issue) messages.push(`${label}: ${evidence.issue}`);
+            else {
+              reports[kind] = { ...evidence, label };
+              applied++;
+            }
+          } catch (error) {
+            messages.push(`${label}: ${errorText(error)}`);
+          } finally {
+            if (current()) pending.delete(kind);
+          }
+        }
         if (!current()) return;
         await checkScope();
         if (!current()) return;
-        const evidence = vhc.reportEvidence(kind, text, selected);
-        canSubmit = !evidence.vinMismatch;
-        delete reports[kind];
-        if (evidence.issue) {
-          updateReview();
-          status.textContent = evidence.issue;
-          return;
-        }
-        reports[kind] = { ...evidence, label };
         updateReview();
-        status.textContent = Object.keys(evidence.fields).length ? `Read ${label}. Review the suggested values.` :
-          `Read ${label}. Enter the remaining details by hand.`;
+        const appliedText = applied ? `Applied ${applied} ${applied === 1 ? 'source' : 'sources'}. Review the checklist below.` : '';
+        const linkOnly = !sources.some(source => source.kind === 'history') && vhc.safeReportUrl(reportUrl.value);
+        status.textContent = [appliedText, ...messages, linkOnly && 'Attach the CARFAX report PDF or paste its text to fill from CARFAX.'].filter(Boolean).join(' ');
       } catch (error) {
         if (current()) status.textContent = errorText(error);
       } finally {
-        if (kind === 'inspection' && current() && contributionFile && canSubmit &&
-            vhc.reportFormat(contributionFile) && contributionFile.size <= maxFileBytes) {
-          inspectionFile = contributionFile;
-          submit.hidden = false;
-          submit.disabled = false;
+        if (current()) {
+          applyButton.disabled = false;
+          sourceInputs.disabled = false;
+          applyButton.textContent = 'Apply From Sources';
         }
       }
     }
@@ -333,29 +457,35 @@
     search.oninput = searchProfiles;
     root.querySelector('.close').onclick = () => modal.close();
     reportUrl.oninput = updateLink;
-    docs.onchange = () => { readDocument.disabled = !docs.value; };
-    get('[data-read-text]').onclick = () => {
-      const text = get('[data-report-text]').value.trim();
-      if (text) void importReport('history', 'CARFAX text', () => text);
-      else status.textContent = 'Paste report text first.';
+    applyButton.onclick = applySources;
+    historyUpload.onchange = () => {
+      if (historyUpload.files.length) {
+        historyDocs.value = '';
+        reportText.value = '';
+      }
+      markSourceChanged('history');
     };
-    for (const input of root.querySelectorAll('[data-upload]')) {
-      input.onchange = () => {
-        const file = input.files[0];
-        if (!file) return;
-        const profile = input.dataset.upload === 'inspection' ? selected : undefined;
-        void importReport(input.dataset.upload, file.name, (progress, current) => readFile(file, scan, progress, current, profile), file);
-      };
-    }
-    readDocument.onclick = () => {
-      const document = documents[Number(docs.value)];
-      if (!docs.value || !document) return;
-      const profile = selected;
-      void importReport('inspection', document.name, async (progress, current) => {
-        const blob = await getDocument(document);
-        if (!current()) return '';
-        return readFile(new File([blob], document.name, { type: document.type || blob.type }), scan, progress, current, profile);
-      });
+    historyDocs.onchange = () => {
+      if (historyDocs.value) {
+        historyUpload.value = '';
+        reportText.value = '';
+      }
+      markSourceChanged('history');
+    };
+    reportText.oninput = () => {
+      if (reportText.value.trim()) {
+        historyUpload.value = '';
+        historyDocs.value = '';
+      }
+      markSourceChanged('history');
+    };
+    inspectionUpload.onchange = () => {
+      if (inspectionUpload.files.length) docs.value = '';
+      markSourceChanged('inspection');
+    };
+    docs.onchange = () => {
+      if (docs.value) inspectionUpload.value = '';
+      markSourceChanged('inspection');
     };
     review.oninput = event => {
       const { name, value } = event.target;
@@ -365,6 +495,7 @@
       else {
         get(`[data-source="${name}"]`).textContent = '';
         showEvidenceReviewNote();
+        updateAnswerCount();
       }
     };
     submit.onclick = async () => {
@@ -372,6 +503,7 @@
       const version = revision;
       const pendingFile = inspectionFile;
       submit.disabled = true;
+      queuedInspections.add(pendingFile);
       try {
         await submitInspection(selected, pendingFile);
         if (isCurrent(version) && inspectionFile === pendingFile) {
@@ -379,6 +511,7 @@
           status.textContent = 'Inspection queued for Administration approval.';
         }
       } catch (error) {
+        queuedInspections.delete(pendingFile);
         if (isCurrent(version) && inspectionFile === pendingFile) {
           submit.disabled = false;
           status.textContent = errorText(error);
@@ -387,10 +520,18 @@
     };
     review.onsubmit = async event => {
       event.preventDefault();
+      const saveStatus = get('[data-save-status]');
       if (saveButton.disabled) return;
+      if (applyButton.disabled) {
+        saveStatus.textContent = 'Wait for the report to finish reading before saving.';
+        return;
+      }
+      if ([...pending].some(kind => sourceFor(kind))) {
+        saveStatus.textContent = 'Select Apply From Sources before saving the checklist.';
+        return;
+      }
       const version = revision;
       const values = Object.fromEntries(new FormData(review));
-      const saveStatus = get('[data-save-status]');
       saveButton.disabled = true;
       saveStatus.textContent = 'Preparing PDF…';
       try {
