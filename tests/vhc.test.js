@@ -246,3 +246,70 @@ test('specific prior-use evidence takes precedence, including multiple reported 
   const evidence = vhc.reportEvidence('history', text, profile);
   for (const key of ['question_04', 'question_05', 'question_06']) assert.equal(evidence.fields[key], 'Yes');
 });
+
+test('a Google report link resolves only to a supported Drive file or Docs document', () => {
+  assert.deepEqual(vhc.driveReportLink('https://drive.google.com/file/d/drive_File-1/view?resourcekey=0-reportKey&usp=sharing'),
+    { id: 'drive_File-1', resourceKey: '0-reportKey' });
+  assert.deepEqual(vhc.driveReportLink('https://drive.google.com/open?id=drive_File-1'),
+    { id: 'drive_File-1', resourceKey: '' });
+  assert.deepEqual(vhc.driveReportLink('https://docs.google.com/document/u/0/d/docs_File1/edit'),
+    { id: 'docs_File1', resourceKey: '' });
+  for (const url of [
+    'https://vhr.carfax.ca/?id=report',
+    'https://drive.google.com/drive/folders/folder1',
+    'https://drive.google.com.evil.test/file/d/file1/view',
+    'https://drive.google.com:9000/file/d/file1/view',
+    'https://drive.google.com/open?id=file%2F1',
+    'https://drive.google.com/open?id=file1&resourcekey=a%2Cb'
+  ]) assert.equal(vhc.driveReportLink(url), null);
+});
+
+test('Drive reports use fresh authorized media or Docs export and recheck the Store scope', async () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const start = html.indexOf('  async function readVhcDriveReport(');
+  const end = html.indexOf('  async function createMetadata(', start);
+  assert.ok(start >= 0 && end > start);
+  const calls = [];
+  let mime = 'application/pdf', size = 800, canDownload = true, consistent = true;
+  const checkScope = async () => {
+    if (!consistent) throw new Error('Store changed');
+  };
+  const ctx = vm.createContext({
+    File, Blob, LotKeysVHC: vhc,
+    apiFetch: async (url, options) => {
+      calls.push({ url, options });
+      if (url.includes('/export?')) return 'A Google Doc report';
+      return { name: 'Report', mimeType: mime, size, capabilities: { canDownload } };
+    },
+    fetchFileBlob: async (id, retry, options) => {
+      calls.push({ id, retry, options });
+      return new Blob(['Report PDF']);
+    }
+  });
+  vm.runInContext(html.slice(start, end), ctx);
+  const link = { id: 'report0', resourceKey: '0-shared' };
+  const pdf = await ctx.readVhcDriveReport(link, 1000, checkScope);
+  assert.equal(pdf.type, 'application/pdf');
+  assert.equal(await pdf.text(), 'Report PDF');
+  assert.match(calls[0].url, /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/report0\?/);
+  assert.equal(calls[1].id, 'report0');
+  assert.equal(calls[1].options.cache, 'no-store');
+  assert.equal(calls[1].options.headers['X-Goog-Drive-Resource-Keys'], 'report0/0-shared');
+  mime = 'application/vnd.google-apps.document';
+  const doc = await ctx.readVhcDriveReport(link, 1000, checkScope);
+  assert.equal(doc.type, 'text/plain');
+  assert.equal(await doc.text(), 'A Google Doc report');
+  assert.match(calls.at(-1).url, /\/export\?mimeType=text%2Fplain$/);
+  size = 2000;
+  await assert.rejects(ctx.readVhcDriveReport(link, 1000, checkScope), /up to 24 MB/);
+  assert.doesNotMatch(calls.at(-1).url, /\/export/);
+  size = 800;
+  canDownload = false;
+  await assert.rejects(ctx.readVhcDriveReport(link, 1000, checkScope), /cannot download/);
+  assert.doesNotMatch(calls.at(-1).url, /\/export/);
+  consistent = false;
+  const before = calls.length;
+  await assert.rejects(ctx.readVhcDriveReport(link, 1000, checkScope), /Store changed/);
+  assert.equal(calls.length, before);
+});
