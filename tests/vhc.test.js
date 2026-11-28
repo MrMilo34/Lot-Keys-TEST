@@ -15,7 +15,7 @@ test('registration evidence fills only supported history fields', () => {
     'Safety inspection performed in Saskatchewan.'
   ].join('\n');
   assert.deepEqual(vhc.reportEvidence('history', text, profile).fields, {
-    odometer: '25,000 km', question_11: 'Yes', province_country: 'Québec'
+    odometer: '25,000 km', question_07: 'No', question_08: 'No', question_11: 'Yes', province_country: 'Québec'
   });
 });
 
@@ -26,7 +26,7 @@ test('a fitness assessment supplies identification without deciding registration
     identity + ' Odometer Reading; 26000 km', 'Windshield non-compliant'
   ].join('\n');
   assert.deepEqual(vhc.reportEvidence('inspection', text, profile).fields, {
-    year: '2024', make: 'Lincoln', model: 'Nautilus', business_name: 'Example Motors', odometer: '26,000 km'
+    year: '2024', make: 'Lincoln', model: 'Nautilus', odometer: '26,000 km'
   });
 });
 
@@ -62,7 +62,7 @@ test('CARFAX clean report suggests No for fire, flood and collision repairs over
   for (const summary of ['No Accident/Damage Records\nFound', 'No Reported Accidents™']) {
     const evidence = vhc.reportEvidence('history', identity + '\n' + summary, profile);
     assert.deepEqual(evidence.fields, Object.fromEntries(keys.map(key => [key, 'No'])));
-    assert.deepEqual(evidence.suggestedNo, keys);
+    assert.deepEqual(Object.keys(evidence.suggestions), keys);
     const result = vhc.mergeFields(profile, [{ ...evidence, label: 'Imported CARFAX' }], { question_02: 'Yes' });
     assert.equal(result.values.question_02, 'Yes');
     assert.equal(result.values.question_03, 'No');
@@ -79,6 +79,124 @@ test('damage records, conflicting answers and help text do not become summary-ba
   assert.deepEqual(extract(cleanSummary + '\nFire damage: Yes').fields, { question_02: 'Yes' });
   const contradictory = extract(cleanSummary + '\nIncident or collision repairs over $3,000: No\nIncident or collision repairs over $3,000: Yes');
   assert.equal(contradictory.fields.question_10, '');
-  assert.ok(!contradictory.suggestedNo.includes('question_10'));
+  assert.ok(!Object.hasOwn(contradictory.suggestions, 'question_10'));
   assert.equal(vhc.reportEvidence('inspection', identity + '\n' + cleanSummary, profile).fields.question_02, undefined);
+});
+
+test('complete CARFAX covers branding and a used Québec to Alberta transition', () => {
+  const vehicle = { ...profile, year: 2017 };
+  const text = [
+    '2017 LINCOLN NAUTILUS', identity, 'Last Reported Odometer: 25,000 KM',
+    'No Accident/Damage Records Found', 'Last Registered In: Alberta (Normal)',
+    'This vehicle has been registered in the following locations in Canada (listed oldest to newest):',
+    'In the province of Québec with Normal branding.',
+    'In the province of Alberta with Normal branding.',
+    'We checked for: Inspection Required, Normal, Non-repairable, Rebuilt, Salvage and Stolen.',
+    'Detailed History',
+    '2017 May 5', 'Motor Vehicle Dept.', 'Québec, Canada', 'Canadian Renewal', 'Previous Use: Lease',
+    '2021 May 31', 'Service Record', 'Alberta, Canada', 'Safety inspection performed',
+    '2022 Feb 10', 'Motor Vehicle Dept.', 'Alberta, Canada', 'Registration Issued or Renewed', 'Vehicle colour noted as dark gray'
+  ].join('\n');
+  const evidence = vhc.reportEvidence('history', text, vehicle);
+  assert.deepEqual(evidence.fields, {
+    odometer: '25,000 km', year: '2017', make: 'LINCOLN', model: 'NAUTILUS', colour: 'Dark Gray',
+    question_02: 'No', question_03: 'No', question_07: 'No', question_08: 'No',
+    question_10: 'No', question_11: 'Yes', province_country: 'Québec', question_12: 'Yes'
+  });
+  assert.match(evidence.suggestions.question_08, /checked for Non-repairable/);
+  assert.match(evidence.notes.question_06, /Lease/);
+  assert.equal(evidence.fields.inspection_details_1, undefined);
+  assert.equal(evidence.fields.question_13, undefined);
+  assert.equal(vhc.reportEvidence('history', text.replace('Quebec','Québec') + '\nOut-of-province inspection waived', vehicle).fields.question_12, undefined);
+});
+
+test('known branding and specific prior use beat a clean report summary', () => {
+  const text = [
+    identity, 'No Accident/Damage Records Found', 'Last Registered In: Alberta (Normal)',
+    'This vehicle has been registered in the following locations:',
+    'In the province of Alberta with Rebuilt branding.',
+    'In the province of Ontario with Non-repairable branding.',
+    'We checked for: Normal, Salvage, Non-repairable.',
+    'Previous Use: Police', 'Previous Use: Taxi', 'Previous Use: Daily rental',
+    'Vehicle was repurchased by the manufacturer.',
+    'Collision repair cost including parts and labour: $4,100.00'
+  ].join('\n');
+  const evidence = vhc.reportEvidence('history', text, profile);
+  for (const key of [1, 4, 5, 6, 7, 8, 10, 11]) assert.equal(evidence.fields[vhc.questionKey(key)], 'Yes');
+  assert.equal(evidence.fields.question_03, undefined);
+  assert.equal(evidence.fields.repair_cost, undefined);
+  const estimate = vhc.reportEvidence('history', identity + '\nCollision: Insurance estimate $5,000', profile);
+  assert.equal(estimate.fields.question_10, undefined);
+});
+
+test('summary-only non-repairable draft and explicit inspection result remain editable', () => {
+  const summary = vhc.reportEvidence('history', identity + '\nNo Accident/Damage Records Found\nLast Registered In: Alberta (Normal)', profile);
+  assert.equal(summary.fields.question_08, 'No');
+  assert.match(summary.suggestions.question_08, /summary/);
+  const inspection = vhc.reportEvidence('inspection', identity + '\nAlberta out-of-province inspection result: Passed', profile);
+  assert.deepEqual(inspection.fields, { question_12: 'Yes', inspection_details_1: 'Passed' });
+  const reports = [{ ...summary, label: 'CARFAX' }, { ...inspection, label: 'Inspection' }];
+  const initial = vhc.mergeFields(profile, reports, {}, '1234567 Alberta Ltd.');
+  assert.equal(initial.values.business_name, '1234567 Alberta Ltd.');
+  assert.equal(initial.sources.business_name, 'Store Administration');
+  assert.equal(initial.values.inspection_details_1, 'Passed');
+  const edited = vhc.mergeFields(profile, reports, { business_name: '', question_12: 'No', question_08: 'Yes' }, '1234567 Alberta Ltd.');
+  assert.equal(edited.values.business_name, '');
+  assert.equal(edited.values.question_08, 'Yes');
+  assert.equal(edited.values.inspection_details_1, undefined);
+});
+
+test('a recorded damage type outranks a missing-damage summary and a complete Alberta-only history suggests No', () => {
+  const text = [
+    identity, 'No Accident/Damage Records Found', 'Damage type: Flood',
+    'This vehicle has been registered in the following locations:',
+    'In the province of Alberta with Normal branding.',
+    'We checked for: Normal, Salvage, Non-repairable, Unsafe.',
+    'No U.S. History Found', 'No Import/Export Records Found'
+  ].join('\n');
+  const evidence = vhc.reportEvidence('history', text, profile);
+  assert.equal(evidence.fields.question_03, 'Yes');
+  assert.equal(evidence.fields.question_02, undefined);
+  assert.equal(evidence.fields.question_09, 'No');
+  assert.equal(evidence.fields.question_11, 'No');
+  assert.equal(evidence.fields.question_12, undefined);
+});
+
+test('only a currently verified Admin Level 2 can save the Store business name', async () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const start = html.indexOf("  const vhcSettingsName='VHC Settings.json';");
+  const end = html.indexOf("  let comparisonIdentityToken=", start);
+  assert.ok(start >= 0 && end > start);
+  const scope = { store: 'store-123', account: 'admin@example.test', sub: 'admin-sub', epoch: 1 };
+  const settings = new Map([['currentUserAdminLevel', 1]]);
+  const actor = { email: scope.account, googleSub: scope.sub, adminLevel: 1, status: 'active' };
+  let saved, online = true;
+  const ctx = vm.createContext({
+    comparisonContext: async () => ({ ...scope }),
+    setting: async (key, fallback) => settings.get(key) ?? fallback,
+    setSetting: async (key, value) => settings.set(key, value),
+    connected: () => online,
+    getGoogleIdentity: async () => ({ sub: scope.sub, email: scope.account }),
+    findChildByAppProperty: async () => ({ id: 'registry' }),
+    qEscape: value => value,
+    listFiles: async () => saved ? [{ id: 'vhc-doc', modifiedTime: '2026-11-28' }] : [],
+    fetchFileBlob: async id => ({ text: async () => JSON.stringify(id === 'registry' ?
+      { storeFolderId: scope.store, accessUsers: [actor] } : saved.data) }),
+    upsertJson: async operation => { saved = operation; }
+  });
+  vm.runInContext(html.slice(start, end), ctx);
+  await assert.rejects(ctx.saveVhcBusinessName('1234567 Alberta Ltd.'), /Admin Level 2/);
+  settings.set('currentUserAdminLevel', 2);
+  await assert.rejects(ctx.saveVhcBusinessName('1234567 Alberta Ltd.'), /active Admin Level 2/);
+  assert.equal(saved, undefined);
+  actor.adminLevel = 2;
+  assert.equal(await ctx.saveVhcBusinessName(' 1234567 Alberta Ltd. '), '1234567 Alberta Ltd.');
+  assert.equal(saved.parentId, 'store-123');
+  assert.equal(saved.data.licensedBusinessName, '1234567 Alberta Ltd.');
+  settings.set('currentUserAdminLevel', 0);
+  assert.equal(await ctx.getVhcBusinessName(), '1234567 Alberta Ltd.');
+  online = false;
+  scope.store = 'another-store';
+  assert.equal(await ctx.getVhcBusinessName(), '');
 });

@@ -127,7 +127,7 @@
     return `
       <div class="vhc-fields">${Object.keys(vhc.textFields).slice(0, 7).map(textField).join('')}</div>
       <h3>Vehicle history</h3>
-      <p class="small" data-damage-review hidden>Review the suggested No answers against the vehicle’s known history. CARFAX only includes records it received.</p>
+      <p class="small" data-damage-review hidden>Review the suggested answers against the vehicle’s known history. CARFAX only includes records it received.</p>
       ${vhc.questions.map((question, index) => {
         const key = vhc.questionKey(index + 1);
         return `<div class="vhc-row"><label class="vhc-question">${question}
@@ -140,7 +140,7 @@
   }
 
   function show(options) {
-    const { modal, modalBody, match, scan, listDocuments, getDocument, submitInspection, checkScope } = options;
+    const { modal, modalBody, match, scan, listDocuments, getDocument, submitInspection, checkScope, getBusinessName } = options;
     modalBody.innerHTML = `
       <div class="lotkeys-vhc">
         <div class="modal-head"><h2>Vehicle History Checklist</h2><button class="close" type="button" aria-label="Close">×</button></div>
@@ -190,7 +190,8 @@
     const reportUrl = get('[data-url]');
     let selected, revision = 0, searchRevision = 0;
     const imports = { inspection: 0, history: 0 };
-    let reports, edits, inspectionFile, documents = [];
+    let reports, edits, inspectionFile, documents = [], businessName = '', businessNameUnavailable = false;
+    const businessNameResult = getBusinessName().then(name => ({ name })).catch(() => ({ name: '', unavailable: true }));
 
     const isCurrent = version => modal.open && root.isConnected && revision === version;
     const errorText = error => error?.message || String(error);
@@ -203,17 +204,21 @@
       else reportLink.removeAttribute('href');
     }
 
-    function showDamageReviewNote() {
-      get('[data-damage-review]').hidden = !reports.history?.suggestedNo?.some(key => !Object.hasOwn(edits, key));
+    function showEvidenceReviewNote() {
+      get('[data-damage-review]').hidden = !Object.keys(reports.history?.suggestions || {}).some(key => !Object.hasOwn(edits, key));
     }
 
     function updateReview() {
-      const { values, sources } = vhc.mergeFields(selected, [reports.inspection, reports.history].filter(Boolean), edits);
-      showDamageReviewNote();
+      const { values, sources } = vhc.mergeFields(selected, [reports.inspection, reports.history].filter(Boolean), edits, businessName);
+      showEvidenceReviewNote();
       for (const control of review.elements) {
         if (!control.name) continue;
         control.value = values[control.name] ?? '';
-        get(`[data-source="${control.name}"]`).textContent = sources[control.name] || '';
+        const defaultBusinessHint = businessNameUnavailable ?
+          'Store name could not be loaded. Enter the licensed name for this checklist.' :
+          'Enter the licensed name, or set the Store default in Admin Level 2.';
+        const showHint = control.name === 'business_name' && !control.value && !Object.hasOwn(edits, 'business_name');
+        get(`[data-source="${control.name}"]`).textContent = sources[control.name] || (showHint ? defaultBusinessHint : '');
       }
     }
 
@@ -238,6 +243,12 @@
       status.textContent = 'Review the suggested values and complete any missing answers.';
       docs.replaceChildren(new Option('Loading documents…', ''));
       readDocument.disabled = true;
+      void businessNameResult.then(({ name, unavailable }) => {
+        if (!isCurrent(version)) return;
+        businessName = name;
+        businessNameUnavailable = unavailable;
+        updateReview();
+      });
       try {
         const available = await listDocuments(profile);
         if (!isCurrent(version)) return;
@@ -350,8 +361,11 @@
       const { name, value } = event.target;
       if (!name) return;
       edits[name] = value;
-      get(`[data-source="${name}"]`).textContent = '';
-      showDamageReviewNote();
+      if (name === 'question_12') updateReview();
+      else {
+        get(`[data-source="${name}"]`).textContent = '';
+        showEvidenceReviewNote();
+      }
     };
     submit.onclick = async () => {
       if (!inspectionFile || submit.disabled) return;
