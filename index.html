@@ -424,6 +424,9 @@ dialog.sale-celebration-layer .sale-celebration{position:fixed;inset:0;z-index:1
   <link rel="stylesheet" href="./lotkeys-compare.css?v=095050">
   <script src="./lotkeys-compare.js?v=095050"></script>
   <script src="./lotkeys-compare-ui.js?v=095050"></script>
+  <link rel="stylesheet" href="./lotkeys-vhc.css?v=095050">
+  <script src="./lotkeys-vhc.js?v=095050"></script>
+  <script src="./lotkeys-vhc-ui.js?v=095050"></script>
   <script src="./lotkeys-store-requests.js?v=095050"></script>
   <script src="./lotkeys-personal-preferences.js?v=095050"></script>
   <script src="./lotkeys-website-identity.js?v=095050"></script>
@@ -1153,6 +1156,21 @@ const DriveSync = (() => {
     u.searchParams.set('q',q);u.searchParams.set('fields',fields.includes('nextPageToken')?fields:`nextPageToken,${fields}`);u.searchParams.set('pageSize','1000');
     u.searchParams.set('supportsAllDrives','true');u.searchParams.set('includeItemsFromAllDrives','true');
     const files=[];let page;do{page=await apiFetch(u.toString());files.push(...(page.files||[]));if(page.nextPageToken)u.searchParams.set('pageToken',page.nextPageToken)}while(page.nextPageToken);return files;
+  }
+  async function listVehicleDocuments(vehicle){
+    const folderId=vehicle.drive?.documentsFolderId;
+    const cached=(vehicle.attachments||[]).filter(file=>file.blob instanceof Blob);
+    if(!folderId||!connected())return cached;
+    try{
+      const files=await listFiles(`'${qEscape(folderId)}' in parents and trashed = false`,'files(id,name,mimeType,size)');
+      const cachedById=new Map(cached.map(file=>[file.driveFileId,file]));
+      return [...cached.filter(file=>!file.driveFileId),...files.map(file=>({
+        ...cachedById.get(file.id),name:file.name,type:file.mimeType,driveFileId:file.id,size:file.size
+      }))].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+    }catch(error){
+      if(cached.length)return cached;
+      throw error;
+    }
   }
   async function createMetadata(meta,fields='id,name,mimeType,webViewLink,appProperties'){
     return apiFetch(`https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=${encodeURIComponent(fields)}`,{
@@ -3300,7 +3318,7 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     const s=await setting('driveStoreStructure',null);if(s?.rootId)await readStoreAccess(s).catch(error=>console.warn('Store directory status refresh deferred',error));const mode=s?.rootWritable===false?'Viewer Inventory + writable personal workspace':'Administration';return {ok:true,level:'good',message:`Connected to ${root.name||'Store'} · ${mode} ✓`,identity,root};
   }
   async function getStatus(){ const c=await config();const s=await setting('driveStoreStructure',null);return {isHttps:isHttps(),configured:!!c.clientId,hasPickerConfig:!!(c.apiKey&&c.projectNumber),connected:connected(),storeFolderId:c.storeFolderId,storeFolderName:c.storeFolderName,structure:s}; }
-  return {nativeTransferReceipts:()=>Object.values(readLightweightRows(VEHICLE_SYNC_STATE_STORAGE)).map(row=>row.drive?.nativeTransfer).filter(Boolean),comparisonContext,loadComparisonReport,saveComparisonReport,recoverAuthorizationAfter401,authorize,renewAuthorization,renewPairingAuthorization,apiClientRequest,disconnect,connected,ready,restoreSessionAuthorization,getGoogleIdentity,bootstrapPersonalAccount,chooseStoreFolder,useFolderUrl,choosePersonalAccountLocation,getPersonalAccountStatus,getPersonalProfileRestoreStatus,getDeveloperFilesStatus,ensureDeveloperFilesFolder,publishPlatformInfo,findPersonalAccountPhotoFile,recoverPersonalAccountFolder,deletePersonalDescriptionTemplateFile,ensureStoreStructure,ensureDirectoryTemplate,syncVehicle,syncVehicleState,deleteVehicle,syncListing,deleteListing,reconcileListingVehicleProfiles,syncStoreConfig,loadStoreConfig,readStoreAccess,refreshStoreDirectory,provisionStoreUser,listStoreJoinRequests,resolveStoreJoinRequest,repairStoreAccessModel,applyStoreRoleAccess,queueOwnedVehicleProfile,queueVehicleState,openExistingMoreMedia,listVideoMetadata,getVideoMetadata,refreshVehicleVideoMetadata,refreshInventoryFromDrive,quickRefreshInventoryFromDrive,refreshUserListingsFromDrive,quickRefreshUserListingsFromDrive,adminReadUserListings,hydrateVehicleAssets,getStatus,config,fetchFileBlob,loadPersonalProfile,syncPersonalProfile,syncPersonalPreferences,savePersonalPreferences,syncStoreProfileThumbnail,uploadPersonalCelebrationSound,selectPersonalCelebrationSound,syncStoreCelebrationSound,saveStoreRevealAudio,clearStoreRevealAudio,refreshStoreLogoCache,saveStoreLogo,removeStoreLogo,getStoreLogoDataUrl,uploadManagementUpdateAsset,deleteManagementUpdateAssets,deleteManagementUpdateAsset,saveVehicleContributionRequest,approveVehicleContribution,rejectVehicleContribution,removeVehicleContributionAsset,refreshManagementUpdates,findStoreByCode,connectByStoreCode,createNewStore,clearCurrentStoreSettings,suspendStoreWork,restoreStoreWork,rememberSavedStore,removeSavedStore,healthCheck,pauseActiveUploads,resumeStalledUploads};
+  return {nativeTransferReceipts:()=>Object.values(readLightweightRows(VEHICLE_SYNC_STATE_STORAGE)).map(row=>row.drive?.nativeTransfer).filter(Boolean),comparisonContext,listVehicleDocuments,loadComparisonReport,saveComparisonReport,recoverAuthorizationAfter401,authorize,renewAuthorization,renewPairingAuthorization,apiClientRequest,disconnect,connected,ready,restoreSessionAuthorization,getGoogleIdentity,bootstrapPersonalAccount,chooseStoreFolder,useFolderUrl,choosePersonalAccountLocation,getPersonalAccountStatus,getPersonalProfileRestoreStatus,getDeveloperFilesStatus,ensureDeveloperFilesFolder,publishPlatformInfo,findPersonalAccountPhotoFile,recoverPersonalAccountFolder,deletePersonalDescriptionTemplateFile,ensureStoreStructure,ensureDirectoryTemplate,syncVehicle,syncVehicleState,deleteVehicle,syncListing,deleteListing,reconcileListingVehicleProfiles,syncStoreConfig,loadStoreConfig,readStoreAccess,refreshStoreDirectory,provisionStoreUser,listStoreJoinRequests,resolveStoreJoinRequest,repairStoreAccessModel,applyStoreRoleAccess,queueOwnedVehicleProfile,queueVehicleState,openExistingMoreMedia,listVideoMetadata,getVideoMetadata,refreshVehicleVideoMetadata,refreshInventoryFromDrive,quickRefreshInventoryFromDrive,refreshUserListingsFromDrive,quickRefreshUserListingsFromDrive,adminReadUserListings,hydrateVehicleAssets,getStatus,config,fetchFileBlob,loadPersonalProfile,syncPersonalProfile,syncPersonalPreferences,savePersonalPreferences,syncStoreProfileThumbnail,uploadPersonalCelebrationSound,selectPersonalCelebrationSound,syncStoreCelebrationSound,saveStoreRevealAudio,clearStoreRevealAudio,refreshStoreLogoCache,saveStoreLogo,removeStoreLogo,getStoreLogoDataUrl,uploadManagementUpdateAsset,deleteManagementUpdateAssets,deleteManagementUpdateAsset,saveVehicleContributionRequest,approveVehicleContribution,rejectVehicleContribution,removeVehicleContributionAsset,refreshManagementUpdates,findStoreByCode,connectByStoreCode,createNewStore,clearCurrentStoreSettings,suspendStoreWork,restoreStoreWork,rememberSavedStore,removeSavedStore,healthCheck,pauseActiveUploads,resumeStalledUploads};
 })();
 </script>
 
@@ -3490,7 +3508,7 @@ const PhotoInfo = (()=>{
       x.putImageData(img,0,0);return c;
     }catch{return file}
   }
-  async function scan(files,onProgress=()=>{}){
+  async function scan(files,onProgress=()=>{},{enhance=true}={}){
     files=[...files];if(!files.length)throw new Error('Choose at least one photo.');
     const T=await loadTesseract();let worker=null;let allText='',barcodes=[],layoutLines=[];
     try{
@@ -3502,7 +3520,7 @@ const PhotoInfo = (()=>{
         const r=await worker.recognize(files[i],{}, {text:true,blocks:true});
         allText+=(r?.data?.text||'')+'\n';layoutLines.push(...flattenLayoutLines(r?.data?.blocks||[],i));
         const first=parse(allText,barcodes,layoutLines);
-        if(i===files.length-1 && (Object.keys(first).length<4 || !first.vin || !first.stock)){
+        if(enhance && i===files.length-1 && (Object.keys(first).length<4 || !first.vin || !first.stock)){
           onProgress({stage:'Trying enhanced key-tag / label read',progress:.92});
           const enhanced=await enhancedOcrImage(files[i]);
           if(enhanced!==files[i]){const r2=await worker.recognize(enhanced,{}, {text:true,blocks:true});allText+=(r2?.data?.text||'')+'\n';layoutLines.push(...flattenLayoutLines(r2?.data?.blocks||[],i));}
@@ -4590,8 +4608,9 @@ function contributionMediaDecisionHtml(req={}){const rows=[];for(const [kind,key
 function ownContributionMediaHtml(req={}){const rows=[];for(const [kind,key,icon] of [['photo','photos','📷'],['video','videos','🎥'],['document','documents','📄']])for(const item of (req.media?.[key]||[])){if(item.status==='official')continue;rows.push(`<div class="own-contribution-row"><span>${icon} ${esc(item.name||'Contribution')}</span><button class="btn ghost remove-contribution-asset" type="button" data-request-id="${esc(req.id)}" data-kind="${kind}" data-file-id="${esc(item.driveFileId||'')}">Remove</button></div>`)}return rows.join('')}
 function vehicleContributionReviewHtml(v={},ctx={}){const open=openVehicleContributionRequests(v);if(ctx.isAdmin&&open.length)return `<div class="contribution-review-wrap"><div class="section-title" style="margin-top:12px"><h2>📥 Contribution Requests</h2><small>${open.length}</small></div>${open.map(req=>{const c=contributionMediaCounts(req);return `<div class="contribution-review-card" data-contribution-request-card="${esc(req.id)}"><div class="contribution-review-head"><div><strong>${esc(req.userDisplayName||req.userName||'User')}</strong><small>${req.trustedUser?'Trusted User · ':''}${esc(req.createdAt?new Date(req.createdAt).toLocaleString():'')}</small></div><span class="pill warn">Pending</span></div>${contributionChangesHtml(req,true)}${contributionMediaDecisionHtml(req)}<div class="contribution-media-summary">${c.photos?`📷 ${c.photos} photo${c.photos===1?'':'s'}`:''}${c.videos?`🎥 ${c.videos} video${c.videos===1?'':'s'}`:''}${c.documents?`📄 ${c.documents} document${c.documents===1?'':'s'}`:''}</div><div class="actions"><button class="btn primary approve-contribution-request" type="button" data-request-id="${esc(req.id)}">Apply Selected</button><button class="btn ghost reject-contribution-request" type="button" data-request-id="${esc(req.id)}">Deny All</button></div><div class="help">Checked items are approved; unchecked items are denied. Media remains in the user’s More folder either way.</div></div>`}).join('')}</div>`;
   const mine=pendingContributionRequests(v.contributionRequests,v.contributionResolutions).filter(req=>sameUserName(req.userName,ctx.userName));if(!mine.length)return'';return `<div class="contribution-review-wrap"><div class="section-title" style="margin-top:12px"><h2>My Contributions</h2><small>${mine.length}</small></div>${mine.map(req=>`<div class="contribution-review-card"><div class="contribution-review-head"><div><strong>Waiting for Administration</strong><small>${esc(req.createdAt?new Date(req.createdAt).toLocaleString():'')}</small></div><span class="pill warn">Pending</span></div>${ownContributionMediaHtml(req)}${Object.keys(req.changes||{}).length?'<div class="help">Your information suggestions are waiting for Administration review.</div>':''}</div>`).join('')}</div>`}
-async function submitVehicleContribution(base,{changes={},photos=[],videos=[],documents=[]}={},onProgress=()=>{}){
+async function submitVehicleContribution(base,{changes={},photos=[],videos=[],documents=[]}={},onProgress=()=>{},checkScope){
   const user=await currentUserRecord(),trusted=user?.permissions?.trustedUser===true,request={id:uid('VCR'),type:'vehicle-contribution',vehicleId:base.id,userName:user.userName||await setting('userName',''),userEmail:String(user.email||await setting('currentAccountEmail','')).toLowerCase(),userGoogleSub:String(user.googleSub||await setting('currentAccountSub','')),userDisplayName:user.profileDisplayName||user.userName||'User',createdAt:new Date().toISOString(),status:'pending',trustedUser:trusted,autoApplyChanges:trusted,requiresMediaApproval:true,changes,media:{photos:[],videos:[],documents:[]},folders:{}};
+  if(checkScope)await checkScope();
   const job={id:request.id,vehicleId:String(base.id),request,files:{photos,videos,documents},status:'queued',percent:0,createdAt:request.createdAt,updatedAt:Date.now(),lastError:''};await DB.put('requestQueue',job);setVehicleMediaProgress(base,{folder:'More Request',kind:'contribution',status:'processing',percent:1,message:'Request saved locally · preparing More folder'});queueContributionSubmission(job.id,onProgress);return {request,autoChanges:trusted,mediaRequiresApproval:true,queued:true};
 }
 
@@ -4663,6 +4682,52 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
     if(route==='home')return renderHome();if(route==='vehicles')return renderVehicles();if(route==='listings')return renderListings();if(route==='profile')return renderProfile();if(route==='settings')return renderSettings();
   }
   function empty(label,sub=''){return `<div class="card empty"><strong>${esc(label)}</strong>${sub?`<div class="small" style="margin-top:6px">${esc(sub)}</div>`:''}</div>`}
+  async function openVehicleHistoryChecklist(){
+    const scope=await DriveSync.comparisonContext();
+    async function checkScope(){
+      const current=await DriveSync.comparisonContext();
+      if(storeTransitionBusy||Object.keys(scope).some(key=>scope[key]!==current[key])){
+        throw new Error('Account or Store changed. Reopen Vehicle History Checklist.');
+      }
+    }
+    async function currentVehicle(profile){
+      await checkScope();
+      const vehicle=await DB.get('vehicles',profile.id);
+      if(!vehicle||vehicle.vin!==profile.vin||vehicle.drive?.profileFolderId!==profile.drive?.profileFolderId){
+        throw new Error('The Vehicle Profile changed. Reopen the checklist.');
+      }
+      return vehicle;
+    }
+    LotKeysVHCUI.show({
+      modal,modalBody,checkScope,
+      async match(query){
+        await checkScope();
+        const vehicles=await DB.all('vehicles');
+        await checkScope();
+        return bestVehicleMatches(query,vehicles,8).map(match=>match.v);
+      },
+      scan:(files,progress)=>PhotoInfo.scan(files,progress,{enhance:false}),
+      async listDocuments(profile){
+        const files=await DriveSync.listVehicleDocuments(await currentVehicle(profile));
+        await checkScope();
+        return files;
+      },
+      async getDocument(file){
+        await checkScope();
+        const blob=file.blob||await DriveSync.fetchFileBlob(file.driveFileId,true,{timeoutMs:30000});
+        await checkScope();
+        return blob;
+      },
+      async submitInspection(profile,file){
+        const vehicle=await currentVehicle(profile);
+        if(!scope.store||(!scope.account&&!scope.sub)||!vehicle.drive?.profileFolderId||vehicle.recoveryNeeded){
+          throw new Error('Connect to the Store and select a published Vehicle Profile before submitting.');
+        }
+        await submitVehicleContribution(vehicle,{documents:[{id:uid('DOC'),name:file.name,type:file.type,blob:file}]},
+          undefined,checkScope);
+      }
+    });
+  }
   async function renderHome(){
     const vehicles=await DB.all('vehicles'), userName=await setting('userName',''), listings=(await DB.all('listings')).filter(x=>!x.ownerUserName||x.ownerUserName===userName);
     const active=listings.filter(x=>x.status!=='Archived'&&x.status!=='Sold');
@@ -4670,12 +4735,14 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
       <div id="home-compare"></div>
       <section class="card hero home-compact-search"><label for="global-search"><strong>Find a vehicle fast</strong></label><input id="global-search" class="search" placeholder="Enter part of Year Make Model STK# / VIN" autocomplete="off"></section>
       <div id="search-results"></div>
+      <div class="actions"><button class="btn ghost" id="home-vhc" type="button">VHC Filler</button></div>
       <div class="stats"><div class="stat"><strong>${vehicles.length}</strong><span>Store vehicles cached</span></div><div class="stat"><strong>${active.length}</strong><span>My active listings</span></div></div>
       <div class="section-title"><h2>Recent listings</h2><small>Personal</small></div>
       <div id="recent-listings">${active.length?'':empty('No Marketplace listings yet','Create one from a saved vehicle.')}</div>
       <footer class="small muted" style="text-align:center;padding:18px 8px 4px;line-height:1.6">LotKeys helps approved dealership teams manage vehicle profiles, prepare Marketplace listings, and work together.<br><a href="./install.html">Install LotKeys</a> · <a href="./privacy.html">Privacy</a> · <a href="./delete-account.html">Delete account</a> · <a href="./terms.html">Terms</a></footer>`;
     await LotKeysCompareUI.mount({host:$('#home-compare'),context:DriveSync.comparisonContext,vehicles:()=>DB.all('vehicles'),setting,setSetting,load:DriveSync.loadComparisonReport,save:DriveSync.saveComparisonReport,modal,modalBody,toast});
     $('#global-search').oninput=e=>renderSearch(e.target.value,vehicles,$('#search-results'));
+    $('#home-vhc').onclick=()=>openVehicleHistoryChecklist().catch(error=>toast(error.message));
     const recent=active.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).slice(0,4);$('#recent-listings').innerHTML=recent.length?(await Promise.all(recent.map(safeListingCard))).join(''):empty('No Marketplace listings yet','Create one from a saved vehicle.');
     bindListingCards();scheduleListingCoverHydration(recent);
   }

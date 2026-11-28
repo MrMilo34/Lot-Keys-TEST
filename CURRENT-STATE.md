@@ -1,3 +1,33 @@
+# Vehicle History Checklist filler — source review
+
+2026-11-28. The verified TEST web baseline is 0.9.5.50 at
+`39e89f0306e9fd10da4f06771dc62ac78566af85`. The production web
+check returned 0.9.5.50 and the published Android installer remains 0.9.5.46.
+LotKeys uses two-digit release counters, for example 0.1.99 advances to 0.2.00.
+This candidate has no assigned release number.
+
+- Home → VHC Filler uses the existing Vehicle Profile matcher and reads the
+  selected Profile's identity fields, CARFAX URL and Documents folder. It
+  reads imported PDFs, photos and TXT files locally and accepts pasted CARFAX
+  text. The saved CARFAX URL opens the report. URL-only data import requires
+  authorized report access or an approved integration.
+- Manual edits take precedence. Blank answers export unchecked. The app
+  matches report VINs before suggesting values. A mechanical fitness assessment
+  and an Alberta pre-registration inspection provide different evidence.
+- Submit inspection uses the existing contribution job with a Documents
+  attachment and Administration approval. Existing Profile documents are
+  reusable without submitting them again. Export produces an editable PDF
+  from the supplied blank form and does not write the checklist to Drive.
+- `node --test tests/*.test.js` passed 528 tests along with JavaScript syntax
+  checks. Chromium with synthetic vehicle and report files verified Home search,
+  URL prefill, PDF import, corrections, local approval queue and exported
+  Yes/No/blank choices. The editable BMW sample renders correctly.
+- Before release, use a connected pilot Store to verify a member uploads a
+  real inspection, Administration approves it, and another member can
+  select it from the Profile. Check high-resolution photo imports and PDF
+  downloads on the actual Android device. Keep the current .50 and .46
+  releases recoverable. No site rollout or APK packaging was performed.
+
 # LotKeys .50 — partial reliability TEST preview
 
 TEST-only publication is now authorized for the reviewed partial preview.
