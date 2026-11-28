@@ -1,3 +1,19 @@
+# LotKeys TEST .56 — CARFAX PDF intake
+
+Base TEST .55 is `8bbef010c7741c95fb292ce78b34dfa53aa5b904`.
+Web build 095056. See RELEASE-0.9.5.56.md.
+
+- VHC uses report files, Drive links and Vehicle Profile documents. The pasted
+  CARFAX text control and parsing path were removed.
+- With no direct file source, Apply From Sources can find a single matching
+  text-readable CARFAX report in the selected Profile's Documents and check
+  its VIN. Multiple matches need a selection. Image-only or scanned reports
+  can be selected manually.
+- For a CARFAX viewer link, open the report first and use its Print command
+  to save a PDF. Apply From Sources reads the selected PDF in the browser
+  and releases the local file selection on close. A viewer that cannot open
+  the report cannot print it. There is no automatic CARFAX website capture.
+
 # LotKeys TEST .55 — Google Drive report links
 
 Base TEST .54 is `4abd5c5dd820370fee5d3ad02bbc41eb739e5e9f`.

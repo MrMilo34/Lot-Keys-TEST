@@ -346,6 +346,12 @@
     return { id, resourceKey };
   }
 
+  function isCarfaxReport(text) {
+    const content = oneLine(text);
+    return /\bcarfax\b/i.test(content) && /\bvehicle history report\b/i.test(content) &&
+      /\b(?:last reported odometer|accident\s*\/\s*damage|detailed history|report status)\b/i.test(content);
+  }
+
   function reportFormat(file) {
     const name = clean(file.name).toLowerCase();
     const mime = clean(file.type).toLowerCase();
@@ -377,5 +383,5 @@
     return doc.save();
   }
 
-  return { textFields, questions, questionKey, reportEvidence, mergeFields, safeReportUrl, driveReportLink, reportFormat, fillPdf };
+  return { textFields, questions, questionKey, reportEvidence, mergeFields, safeReportUrl, driveReportLink, isCarfaxReport, reportFormat, fillPdf };
 });
