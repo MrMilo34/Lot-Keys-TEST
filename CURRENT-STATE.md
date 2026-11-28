@@ -1,3 +1,17 @@
+# LotKeys TEST .55 — Google Drive report links
+
+Base TEST .54 is `4abd5c5dd820370fee5d3ad02bbc41eb739e5e9f`.
+Web build 095055. See RELEASE-0.9.5.55.md.
+
+- Apply From Sources accepts a direct Google Drive report file or Google Docs
+  link through the connected Google account. It reads a fresh copy on Apply
+  and validates the VIN. Files and report text stay in the open checklist
+  session. The original file and Vehicle Profile are unaffected by reading.
+- A user can select a report from Vehicle Profile documents regardless of
+  filename, or supply a file or pasted text. CARFAX-hosted viewer links open
+  the viewer. Automatic reading from those URLs needs approved content access.
+- Test Drive link sharing and Google account permissions in a connected Store.
+
 # LotKeys TEST .54 — CARFAX prior-use evidence
 
 Base TEST .53 is `88ff1a9d24c7528cd14c1a4b56288ea56c704806`. Web build

@@ -330,6 +330,22 @@
     }
   }
 
+  function driveReportLink(value) {
+    const safe = safeReportUrl(value);
+    if (!safe) return null;
+    const url = new URL(safe);
+    const isDrive = url.origin === 'https://drive.google.com';
+    const isDocs = url.origin === 'https://docs.google.com';
+    if (!isDrive && !isDocs) return null;
+    const path = isDrive ? /^\/file\/(?:u\/\d+\/)?d\/([^/]+)(?:\/(?:view|preview|edit))?\/?$/ :
+      /^\/document\/(?:u\/\d+\/)?d\/([^/]+)(?:\/(?:view|preview|edit))?\/?$/;
+    const id = url.pathname.match(path)?.[1] ||
+      (/^\/(?:open|uc)$/.test(url.pathname) ? url.searchParams.get('id') : '');
+    const resourceKey = url.searchParams.get('resourcekey') || url.searchParams.get('resourceKey') || '';
+    if (!/^[\w-]{1,256}$/.test(id || '') || (resourceKey && !/^[\w-]{1,256}$/.test(resourceKey))) return null;
+    return { id, resourceKey };
+  }
+
   function reportFormat(file) {
     const name = clean(file.name).toLowerCase();
     const mime = clean(file.type).toLowerCase();
@@ -361,5 +377,5 @@
     return doc.save();
   }
 
-  return { textFields, questions, questionKey, reportEvidence, mergeFields, safeReportUrl, reportFormat, fillPdf };
+  return { textFields, questions, questionKey, reportEvidence, mergeFields, safeReportUrl, driveReportLink, reportFormat, fillPdf };
 });

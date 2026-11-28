@@ -141,7 +141,7 @@
   }
 
   function show(options) {
-    const { modal, modalBody, match, scan, listDocuments, getDocument, submitInspection, checkScope, getBusinessName } = options;
+    const { modal, modalBody, match, scan, listDocuments, getDocument, submitInspection, checkScope, getBusinessName, getDriveReport } = options;
     modalBody.innerHTML = `
       <div class="lotkeys-vhc">
         <div class="modal-head"><h2>Vehicle History Checklist</h2><button class="close" type="button" aria-label="Close">×</button></div>
@@ -160,17 +160,17 @@
                 <div class="field">
                   <label for="vhc-report-url">Report link</label>
                   <div class="vhc-link-row">
-                    <input id="vhc-report-url" type="url" data-url placeholder="Paste a CARFAX link" autocomplete="off">
+                    <input id="vhc-report-url" type="url" data-url placeholder="Paste a CARFAX or Google Drive file link" autocomplete="off">
                     <a class="btn ghost" data-open-report target="_blank" rel="noopener noreferrer" hidden>Open CARFAX</a>
                   </div>
-                  <p class="vhc-help">Open the report, then attach its PDF or paste the report text.</p>
+                  <p class="vhc-help" data-link-help></p>
                 </div>
                 <div class="field">
                   <label for="vhc-history-file">Report file</label>
                   <input id="vhc-history-file" data-upload="history" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp">
                 </div>
                 <div class="field" data-history-picker hidden>
-                  <label for="vhc-history-document">CARFAX on Vehicle Profile</label>
+                  <label for="vhc-history-document">Report in Vehicle Profile documents</label>
                   <select id="vhc-history-document" data-history-documents></select>
                 </div>
                 <details data-paste>
@@ -226,7 +226,7 @@
     const status = get('[data-status]');
     const reportLink = get('[data-open-report]');
     const reportUrl = get('[data-url]');
-    let selected, revision = 0, searchRevision = 0;
+    let selected, revision = 0, searchRevision = 0, automaticHistoryDocument = false;
     let reports, edits, inspectionFile, documents = [], businessName = '', businessNameUnavailable = false;
     const businessNameResult = getBusinessName().then(name => ({ name })).catch(() => ({ name: '', unavailable: true }));
 
@@ -236,9 +236,14 @@
 
     function updateLink() {
       const url = vhc.safeReportUrl(reportUrl.value);
+      const drive = vhc.driveReportLink(url);
       reportLink.hidden = !url;
+      reportLink.textContent = drive ? 'Open in Drive' : 'Open CARFAX';
       if (url) reportLink.href = url;
       else reportLink.removeAttribute('href');
+      get('[data-link-help]').textContent = drive ? 'Apply From Sources reads this file through your Google Drive connection.' :
+        url ? 'To use this report, attach a copy or choose it from the Vehicle Profile documents.' :
+        'Add a Google Drive report link or choose a report below.';
     }
 
     function showEvidenceReviewNote() {
@@ -275,6 +280,7 @@
       documents = [];
       inspectionFile = null;
       pending.clear();
+      automaticHistoryDocument = false;
       sourceInputs.disabled = false;
       applyButton.disabled = false;
       applyButton.textContent = 'Apply From Sources';
@@ -289,6 +295,7 @@
       submit.hidden = true;
       reportUrl.value = profile.carfaxUrl || '';
       updateLink();
+      if (vhc.driveReportLink(reportUrl.value)) pending.add('history');
       root.querySelectorAll('[data-upload], [data-report-text]').forEach(control => { control.value = ''; });
       updateReview();
       status.textContent = '';
@@ -302,17 +309,21 @@
       try {
         const available = await listDocuments(profile);
         if (!isCurrent(version)) return;
-        documents = available.filter(file => vhc.reportFormat(file) && !(Number(file.size) > maxFileBytes));
+        documents = available.filter(file => (vhc.reportFormat(file) ||
+          (file.driveFileId && file.type === 'application/vnd.google-apps.document')) && !(Number(file.size) > maxFileBytes));
         docs.replaceChildren(new Option(documents.length ? 'Choose a document' : 'No readable profile documents', ''));
-        historyDocs.add(new Option('Choose a CARFAX report', ''));
+        historyDocs.add(new Option('Choose a report', ''));
+        const suggested = [];
         documents.forEach((file, index) => {
-          const menu = /\bcar[ -]?fax\b/i.test(file.name.replace(/_/g, ' ')) ? historyDocs : docs;
-          menu.add(new Option(file.name, String(index)));
+          historyDocs.add(new Option(file.name, String(index)));
+          if (/\bcar[ -]?fax\b/i.test(file.name.replace(/_/g, ' '))) suggested.push(index);
+          else if (vhc.reportFormat(file)) docs.add(new Option(file.name, String(index)));
         });
-        if (historyDocs.options.length > 1) {
+        if (documents.length) {
           get('[data-history-picker]').hidden = false;
-          if (historyDocs.options.length === 2 && !sourceFor('history')) {
-            historyDocs.selectedIndex = 1;
+          if (suggested.length === 1 && !sourceFor('history')) {
+            historyDocs.value = String(suggested[0]);
+            automaticHistoryDocument = true;
             pending.add('history');
           }
         }
@@ -365,10 +376,11 @@
       const file = (history ? historyUpload : inspectionUpload).files[0];
       const menu = history ? historyDocs : docs;
       const document = menu.value ? documents[Number(menu.value)] : null;
+      const link = history ? vhc.driveReportLink(reportUrl.value) : null;
       if (file) return { label: file.name, file };
-      if (document) return { label: document.name, document };
+      if (document && (!link || !automaticHistoryDocument)) return { label: document.name, document };
       if (history && reportText.value.trim()) return { label: 'Pasted CARFAX report', text: reportText.value.trim() };
-      return null;
+      return link ? { label: 'Google Drive report', link } : null;
     }
 
     async function applySources() {
@@ -399,7 +411,7 @@
         await checkScope();
         for (const source of sources) {
           if (!current()) return;
-          const { kind, label, document, text } = source;
+          const { kind, label, document, text, link } = source;
           status.textContent = `Reading ${label}…`;
           delete reports[kind];
           if (kind === 'inspection') {
@@ -408,10 +420,12 @@
           }
           try {
             let file = source.file;
-            if (document) {
-              const blob = await getDocument(document);
+            if (link) {
+              file = await getDriveReport(link, maxFileBytes);
               if (!current()) return;
-              file = new File([blob], document.name, { type: document.type || blob.type });
+            } else if (document) {
+              file = await getDocument(document, kind, maxFileBytes);
+              if (!current()) return;
             }
             const read = text ?? await readFile(file, scan, progress => {
               if (current()) status.textContent = `${label} · ${progress.stage || 'Reading'}`;
@@ -427,11 +441,14 @@
             }
             if (evidence.issue) messages.push(`${label}: ${evidence.issue}`);
             else {
-              reports[kind] = { ...evidence, label };
+              reports[kind] = { ...evidence, label, fromDriveLink: !!link };
               applied++;
             }
           } catch (error) {
-            messages.push(`${label}: ${errorText(error)}`);
+            const cannotOpenDrive = (link || (kind === 'history' && document?.driveFileId)) &&
+              [403, 404].includes(error.status);
+            messages.push(`${label}: ${cannotOpenDrive ?
+              'Check that your connected Google account can open the file, or attach a copy.' : errorText(error)}`);
           } finally {
             if (current()) pending.delete(kind);
           }
@@ -456,7 +473,10 @@
 
     search.oninput = searchProfiles;
     root.querySelector('.close').onclick = () => modal.close();
-    reportUrl.oninput = updateLink;
+    reportUrl.oninput = () => {
+      updateLink();
+      if (sourceFor('history')?.link || reports.history?.fromDriveLink) markSourceChanged('history');
+    };
     applyButton.onclick = applySources;
     historyUpload.onchange = () => {
       if (historyUpload.files.length) {
@@ -466,6 +486,7 @@
       markSourceChanged('history');
     };
     historyDocs.onchange = () => {
+      automaticHistoryDocument = false;
       if (historyDocs.value) {
         historyUpload.value = '';
         reportText.value = '';
@@ -558,6 +579,21 @@
         if (isCurrent(version)) saveButton.disabled = false;
       }
     };
+    function clearClosedChecklist() {
+      if (modal.open && root.isConnected) return;
+      modal.removeEventListener('close', clearClosedChecklist);
+      if (!root.isConnected) return;
+      revision++;
+      reportText.value = '';
+      historyUpload.value = '';
+      inspectionUpload.value = '';
+      reports = {};
+      edits = {};
+      documents = [];
+      inspectionFile = null;
+      selected = null;
+    }
+    modal.addEventListener('close', clearClosedChecklist);
     if (!modal.open) modal.showModal();
     search.focus();
   }
