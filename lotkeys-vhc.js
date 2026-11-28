@@ -66,76 +66,177 @@
 
   function inspectionFields(text) {
     const fields = {};
-    const history = historyFields(text);
-    for (const key of ['question_12', 'inspection_details_1']) {
-      if (history[key]) fields[key] = history[key];
-    }
+    const required = text.match(/^Alberta pre-registration inspection required:[ \t]*(yes|no)[.!]?[ \t]*$/im);
+    if (required) fields.question_12 = /^yes$/i.test(required[1]) ? 'Yes' : 'No';
+    recordedInspection(text, fields);
     if (!/mechanical\s+fitness\s+assessment/i.test(text)) return fields;
     const year = text.match(/\bYear\s*[:.,;]?\s*(19\d{2}|20\d{2})\b/i);
     const makeModel = text.match(/\bMake\s*[:.,;]?\s*([\p{L}][\p{L} .'-]*?)\s+Model\s*[:.,;]?\s*([^\n|]{1,45}?)(?=\s+Previous\s+Province|\s+VIN\b|$)/imu);
-    const dealer = text.match(/\bDealer[ \t]*[:.,;][ \t]*([^\n|]+?)(?=\s+AMVIC\s+Licence|$)/im);
     const odometer = text.match(/\bOdometer\s+Reading\s*[:.,;]?\s*([\d,]+(?: \d{3})?)(?:\s+(km|mi|miles?)\b)?/i);
     if (year) fields.year = year[1];
     if (makeModel) {
       fields.make = clean(makeModel[1]).replace(/\.$/, '');
       fields.model = clean(makeModel[2]);
     }
-    if (dealer) fields.business_name = clean(dealer[1]);
     if (odometer) fields.odometer = odometerText(odometer[1], odometer[2]);
     return fields;
   }
 
   const damageQuestions = ['question_02', 'question_03', 'question_10'];
 
-  function historyFields(text, suggestedNo = []) {
+  function recordedInspection(text, fields) {
+    const result = /\b(?:Alberta pre-registration inspection|Alberta out[- ]of[- ]province(?: vehicle)? inspection|out[- ]of[- ]province(?: vehicle)? inspection)\s*(?:(?:result|outcome)\s*[:.-]?\s*)?(pass(?:ed)?|fail(?:ed)?)\b/gi;
+    const outcomes = new Set(Array.from(text.matchAll(result), match => /^pass/i.test(match[1]) ? 'Passed' : 'Failed'));
+    if (!outcomes.size) return;
+    if (fields.question_12 === 'No') {
+      fields.question_12 = '';
+      return;
+    }
+    if (fields.question_12 === '') return;
+    fields.question_12 = 'Yes';
+    if (outcomes.size === 1) fields.inspection_details_1 = [...outcomes][0];
+  }
+
+  function registrationEvidence(summary) {
+    const history = summary.match(/\b(?:this vehicle has been|the vehicle was) registered in the following locations\b.*?(?=\bwe checked for\b|\bservice records\b|\bdetailed history\b|$)/i)?.[0] || '';
+    const checks = summary.match(/\bwe checked for\s*:\s*([\w,; -]+?)(?=[.!?]|\bservice records\b|$)/i)?.[1] || '';
+    const matches = history.matchAll(/\b(?:province|territory|state|country) of ([\p{L}][\p{L} .'-]{1,45}?)\s+with\s+(.{1,38}?)\s+(?:branding|brand|status)\b/giu);
+    const entries = Array.from(matches, match => ({ location: clean(match[1]), brand: clean(match[2]).toLowerCase() }));
+    const last = summary.match(/\blast registered in\s*:\s*([\p{L}][\p{L} .'-]{1,45}?)\s*\((normal|salvage|non[- ]repairable|irreparable|unsafe|rebuilt|inspection required)\)/iu);
+    if (last && !entries.some(row => row.location.toLowerCase() === clean(last[1]).toLowerCase() && row.brand === last[2].toLowerCase())) {
+      entries.push({ location: clean(last[1]), brand: last[2].toLowerCase() });
+    }
+    return { entries, complete: entries.length > 0 && history.length > 0 && !!checks, checks };
+  }
+
+  function registrationTransition(text) {
+    // Detailed History dates identify a previously registered used vehicle and its transfer.
+    const history = text.split(/\bdetailed history\b/i).at(-1);
+    const dates = /\b((?:19|20)\d{2})\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-3]?\d\b/gi;
+    const rows = [...history.matchAll(dates)];
+    let quebecSince = 0;
+    for (let index = 0; index < rows.length; index++) {
+      const date = rows[index];
+      const row = oneLine(history.slice(date.index, rows[index + 1]?.index));
+      if (!/\b(?:registration issued or renewed|canadian renewal)\b/i.test(row)) continue;
+      const year = Number(date[1]);
+      if (/\balberta\s*,\s*canada\b/i.test(row)) return quebecSince > 0 && year - quebecSince >= 2;
+      if (/\bqu[ée]bec\s*,\s*canada\b/i.test(row)) quebecSince ||= year;
+      else quebecSince = 0;
+    }
+    return false;
+  }
+
+  function historyFields(text, profile = {}, notes = {}, suggestions = {}) {
     const fields = {};
     const summary = oneLine(text);
     const odometer = summary.match(/\blast reported odometer(?: reading)?\s*[:.]?\s*([\d,]+(?: \d{3})?)\s*(km|mi|miles?)\b/i);
     if (odometer) fields.odometer = odometerText(odometer[1], odometer[2]);
+    const cover = text.split(/\b(?:last reported odometer|detailed history|service records)\b/i)[0];
+    const heading = cover.match(/^[ \t]*((?:19|20)\d{2})[ \t]+([\p{L}\d][\p{L}\d .-]{2,65})[ \t]*$/mu);
+    if (heading && !/^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}$/i.test(heading[2])) {
+      const description = oneLine(heading[2]);
+      const make = clean(profile.make);
+      const model = clean(profile.model);
+      fields.year = heading[1];
+      if (make && description.toLowerCase().startsWith(make.toLowerCase() + ' ')) {
+        fields.make = description.slice(0, make.length);
+        fields.model = clean(description.slice(make.length));
+      } else if (model && description.toLowerCase().endsWith(' ' + model.toLowerCase())) {
+        fields.make = clean(description.slice(0, -model.length));
+        fields.model = clean(description.slice(-model.length));
+      }
+    }
+    const colours = [...new Set(Array.from(text.matchAll(/\bvehicle colou?r noted as\s+([\p{L}]+(?:[ -][\p{L}]+)?)(?=\s*(?:[\n.;|]|$))/giu), match => oneLine(match[1]).toLowerCase()))];
+    if (colours.length === 1) fields.colour = colours[0].replace(/\b\p{L}/gu, letter => letter.toUpperCase());
 
-    // Keep an explicit answer or a conflict ahead of any summary-based suggestion.
     historyLabels.forEach((label, index) => {
       const rows = new RegExp(`^\\s*(?:${label.source})[ \\t]*:[ \\t]*(yes|no)[.!]?[ \\t]*$`, 'gim');
       const answers = new Set(Array.from(text.matchAll(rows), match => match[1].toLowerCase()));
       if (answers.size) fields[questionKey(index + 1)] = answers.size > 1 ? '' : answers.has('yes') ? 'Yes' : 'No';
     });
+    const suggest = (key, value, note) => {
+      if (Object.hasOwn(fields, key)) return;
+      fields[key] = value;
+      suggestions[key] = note;
+    };
+    const recordYes = (key, note) => {
+      if (fields[key] === 'No') {
+        fields[key] = '';
+        notes[key] = 'Conflicting report entries. Verify before answering.';
+        return;
+      }
+      if (fields[key] === '') return;
+      fields[key] = 'Yes';
+      notes[key] = note;
+    };
 
-    const noDamageRecords = /\bno (?:accidents?\s*(?:\/|and|or)\s*damage|damage\s*(?:\/|and|or)\s*accidents?) records (?:were )?(?:found|reported)\b/i;
-    const conflictingDamage = /^\s*(?:damage event|(?:police[- ]reported )?accident|collision|fire damage|flood damage|estimated repairs?|insurance claim)(?:\s+(?:reported|recorded|found)\b|[ \t]*:[ \t]*(?!(?:no|none|not (?:reported|found)|n\/a)\b)\S)/im;
-    const noReportedAccidentsBadge = /^[ \t]*no[ \t]+reported[ \t]+accidents[™®]?[ \t]*$/im;
-    if ((noDamageRecords.test(summary) || noReportedAccidentsBadge.test(text)) && !conflictingDamage.test(text)) {
-      for (const key of damageQuestions) {
-        if (Object.hasOwn(fields, key)) continue;
-        fields[key] = 'No';
-        suggestedNo.push(key);
-      }
+    const usage = [...text.matchAll(/\b(?:previous|prior|former) use\s*:\s*([^\n;|]{1,72})/gi)].map(match => clean(match[1]));
+    const useTypes = [
+      ['question_04', /^(?:police|emergency)(?:\b[ -](?:vehicle|service|use))?\b/i],
+      ['question_05', /^(?:taxi|taxicab|limo(?:usine)?)\b/i],
+      ['question_06', /^(?:(?:daily|short[- ]term|commercial|fleet)\s+)?rental\b/i]
+    ];
+    for (const [key, pattern] of useTypes) {
+      const use = usage.find(value => pattern.test(value));
+      if (use) recordYes(key, 'CARFAX previous use · ' + use);
+      else if (usage.length && !Object.hasOwn(fields, key)) notes[key] = 'CARFAX recorded previous use: ' + usage.join(', ') + '. Verify this use separately.';
     }
 
-    const registered = summary.match(/\b(?:this vehicle has been|the vehicle was) registered in the following locations\b.*?(?=\bwe checked for\b|\bservice records\b|$)/i)?.[0] || '';
-    const jurisdictions = new Set();
-    const brands = { salvage: 7, 'non-repairable': 8, unsafe: 9 };
-    for (const entry of registered.matchAll(/\b(?:in the )?(?:province|territory|state|country) of ([\p{L}][\p{L} .'-]{1,45}?)\s+with\s+([\p{L}-]+)\s+branding\b/giu)) {
-      const location = clean(entry[1]);
-      if (location.toLowerCase() !== 'alberta') jurisdictions.add(location);
-      const brand = entry[2].toLowerCase();
-      if (Object.hasOwn(brands, brand)) {
-        const key = questionKey(brands[brand]);
-        if (fields[key] === 'No') fields[key] = '';
-        else if (fields[key] !== '') fields[key] = 'Yes';
+    const { entries, complete, checks } = registrationEvidence(summary);
+    const allNormal = entries.length && entries.every(row => row.brand === 'normal');
+    const elsewhere = [...new Set(entries.filter(row => row.location.toLowerCase() !== 'alberta').map(row => row.location))];
+    const brandFields = [
+      ['question_07', /^salvage(?:\b|$)/i, /\bsalvage\b/i, 'Salvage'],
+      ['question_08', /^(?:non[- ]repairable|irreparable|junk)(?:\b|$)/i, /\b(?:non[- ]repairable|irreparable|junk)\b/i, 'Non-repairable'],
+      ['question_09', /^unsafe(?:\b|$)/i, /\bunsafe\b/i, 'Unsafe']
+    ];
+    const hasDamageRecord = /^\s*(?:damage event|(?:police[- ]reported )?accident|collision|fire damage|flood damage|estimated repairs?|insurance claim)(?:\s+(?:reported|recorded|found)\b|[ \t]*:[ \t]*(?!(?:no|none|not (?:reported|found)|n\/a)\b)\S)/im;
+    const noDamage = /\bno (?:accidents?\s*(?:\/|and|or)\s*damage|damage\s*(?:\/|and|or)\s*accidents?) records (?:were )?(?:found|reported)\b|\bthere are no accidents?\s*\/\s*damage reported on this vehicle\b/i.test(summary) ||
+      /^[ \t]*no[ \t]+reported[ \t]+accidents[™®]?[ \t]*$/im.test(text);
+    const adverseBrand = entries.some(row => /salvage|rebuilt|non[- ]repairable|irreparable|unsafe|junk|flood|fire/i.test(row.brand));
+    const documentedRepairs = /^\s*(?:incident|collision) repairs? (?:cost|total)(?: including parts and labour)?[ \t]*:[ \t]*\$([\d,]+(?:\.\d{2})?)[ \t]*$/gim;
+    const repairAmounts = Array.from(text.matchAll(documentedRepairs), row => Number(row[1].replace(/,/g, '')));
+    if (repairAmounts.some(value => value > 3000)) recordYes('question_10','CARFAX records an incident or collision repair total over $3,000');
+    const perils = [['question_02', 'fire'], ['question_03', 'flood']];
+    for (const [key, peril] of perils) {
+      const brand = new RegExp(`^${peril}(?: damaged| damage)?$`, 'i');
+      const record = new RegExp(`^[ \\t]*(?:(?:damage|loss) type[ \\t]*:[ \\t]*${peril}(?: damage)?|${peril}(?: damage)? (?:reported|recorded))[.!]?[ \\t]*$`, 'im');
+      if (entries.some(row => brand.test(row.brand)) || record.test(text)) {
+        recordYes(key,'CARFAX reported this damage');
       }
     }
-    if (jurisdictions.size) {
-      if (fields.question_11 === 'No') fields.question_11 = '';
-      else {
-        fields.question_11 = 'Yes';
-        fields.province_country = [...jurisdictions].join(', ');
+    if (noDamage && !hasDamageRecord.test(text) && !adverseBrand && !damageQuestions.some(key => fields[key] === 'Yes')) {
+      for (const key of damageQuestions) suggest(key, 'No', 'CARFAX found no accident or damage records');
+    }
+
+    for (const [key, brand, tested, label] of brandFields) {
+      const match = entries.find(row => brand.test(row.brand) ||
+        (key === 'question_07' && row.location.toLowerCase() === 'alberta' && row.brand === 'rebuilt'));
+      if (match) recordYes(key, `CARFAX registration · ${match.location} (${match.brand})`);
+      else if (allNormal && complete && tested.test(checks)) {
+        suggest(key, 'No', `CARFAX checked for ${label}. Listed registrations show Normal branding`);
+      } else if (allNormal && !complete && noDamage && !hasDamageRecord.test(text) && key === 'question_08') {
+        suggest(key, 'No', 'CARFAX summary shows Normal registration and no accident or damage records. Review full branding history');
       }
     }
-    if (fields.question_12 === 'Yes') {
-      const results = new Set(Array.from(text.matchAll(/^Alberta pre-registration inspection (?:result|outcome):[ \t]*(pass(?:ed)?|fail(?:ed)?)[.!]?[ \t]*$/gim),
-        match => /^pass/i.test(match[1]) ? 'Passed' : 'Failed'));
-      if (results.size === 1) fields.inspection_details_1 = [...results][0];
+    if (entries.some(row => /^(?:manufacturer buyback|manufacturer repurchase)$/.test(row.brand)) ||
+        /^\s*(?:vehicle\s+)?(?:was\s+)?(?:bought back|repurchased) by (?:the )?manufacturer[.!]?\s*$/im.test(text)) {
+      recordYes('question_01', 'CARFAX documents manufacturer repurchase');
     }
+    if (elsewhere.length) {
+      recordYes('question_11', 'CARFAX registration location');
+      if (fields.question_11 === 'Yes') fields.province_country = elsewhere.join(', ');
+    } else if (complete && /\bno u\.s\. history found\b/i.test(summary) && /\bno import\s*\/\s*export records found\b/i.test(summary)) {
+      suggest('question_11', 'No', 'CARFAX registration history lists only Alberta and reports no U.S. or import/export history');
+    }
+    recordedInspection(text, fields);
+    if (fields.question_11 === 'Yes' && registrationTransition(text) &&
+        entries.some(row => row.location.toLowerCase() === 'alberta') && !/\b(?:inspection exempt(?:ion)? granted|out[- ]of[- ]province inspection waived)\b/i.test(text)) {
+      suggest('question_12', 'Yes', 'CARFAX shows used Québec to Alberta registration. Confirm the inspection requirement with Alberta records');
+    }
+    if (fields.question_12 === 'Yes' && !fields.inspection_details_1) notes.inspection_details_1 = 'Enter the result from the Alberta out-of-province inspection record.';
+    if (fields.question_11 === 'No' && !fields.question_12) notes.question_12 = 'CARFAX lists Alberta registrations only.';
     return fields;
   }
 
@@ -147,8 +248,9 @@
       return { fields: {}, vinMismatch: !!profileVin && vins.length > 0 && !vins.includes(profileVin), issue: vins.length ? 'The report VIN could not be matched to this vehicle.' :
         'The report VIN could not be read. Check the file or enter the values by hand.' };
     }
-    const suggestedNo = [];
-    const fields = kind === 'inspection' ? inspectionFields(text) : historyFields(text, suggestedNo);
+    const notes = {};
+    const suggestions = {};
+    const fields = kind === 'inspection' ? inspectionFields(text) : historyFields(text, profile, notes, suggestions);
     if (!profileVin) {
       if (!fields.year || !fields.make || clean(profile.year) !== fields.year ||
           clean(profile.make).toLowerCase() !== fields.make.toLowerCase() ||
@@ -157,13 +259,15 @@
       }
       fields.vin = vins[0];
     }
-    return { fields, suggestedNo, issue: '' };
+    return { fields, notes, suggestions, issue: '' };
   }
 
-  function mergeFields(profile, reports, edits) {
-    const values = { ...profileFields(profile) };
+  function mergeFields(profile, reports, edits, licensedBusinessName = '') {
+    const values = { ...profileFields(profile), business_name: clean(licensedBusinessName) };
     const sources = {};
-    for (const [key, value] of Object.entries(values)) if (value) sources[key] = 'Vehicle Profile';
+    for (const [key, value] of Object.entries(values)) {
+      if (value) sources[key] = key === 'business_name' ? 'Store Administration' : 'Vehicle Profile';
+    }
     const conflicts = new Set();
     for (const report of reports) {
       for (const [key, value] of Object.entries(report.fields)) {
@@ -177,11 +281,16 @@
           continue;
         }
         values[key] = value;
-        sources[key] = report.suggestedNo?.includes(key) ?
-          'CARFAX found no accident or damage records · Review suggested No' : report.label;
+        const suggestion = report.suggestions?.[key];
+        sources[key] = suggestion ? `${suggestion} · Review suggested ${value}` : report.notes?.[key] || report.label;
       }
     }
-    if (conflicts.has('question_12')) {
+    for (const report of reports) {
+      for (const [key, note] of Object.entries(report.notes || {})) {
+        if (!values[key] && !sources[key]) sources[key] = note;
+      }
+    }
+    if ((edits.question_12 ?? values.question_12) !== 'Yes') {
       delete values.inspection_details_1;
       delete sources.inspection_details_1;
     }

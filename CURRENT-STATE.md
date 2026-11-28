@@ -1,10 +1,25 @@
+# LotKeys TEST .52 — CARFAX coverage and licensed business name
+
+Base TEST .51 is `25b3c5ba621069b0c63f8bccfbae2dd3b9ebac43`. Web build
+095052. The published Android .46 and Store processor are outside the update.
+See RELEASE-0.9.5.52.md for sources and field rules.
+
+- CARFAX report imports use Accident/Damage, Registration and Detailed History.
+  The BMW example has five editable No and two editable Yes suggestions.
+  Known history, exemptions and the inspection certificate can change the draft.
+- Garage → Admin Level 2 → Store Configuration saves the licensed business
+  name. The existing Store shares the dedicated VHC settings record, and
+  individual checklist edits stay in the draft. No trade-name fallback.
+- Verify member access to the saved name in a connected TEST Store, live
+  Administration approval and Android PDF saving during the pilot.
+
 # LotKeys TEST .51 — Vehicle History Checklist filler
 
 2026-11-28. The verified TEST web baseline is 0.9.5.50 at
 `39e89f0306e9fd10da4f06771dc62ac78566af85`. The production web
 check returned 0.9.5.50 and the published Android installer remains 0.9.5.46.
 LotKeys uses two-digit release counters, for example 0.1.99 advances to 0.2.00.
-TEST web candidate 0.9.5.51 (095051). See RELEASE-0.9.5.51.md.
+TEST web 0.9.5.51 (095051), merged in PR 26. See RELEASE-0.9.5.51.md.
 
 - Home → VHC Filler uses the existing Vehicle Profile matcher and reads the
   selected Profile's identity fields, CARFAX URL and Documents folder. It
