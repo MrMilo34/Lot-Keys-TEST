@@ -171,19 +171,33 @@
       notes[key] = note;
     };
 
-    const usage = [...text.matchAll(/\b(?:previous|prior|former) use\s*:\s*([^\n;|]{1,72})/gi)].map(match => clean(match[1]));
+    const { entries, complete, checks } = registrationEvidence(summary);
+    const history = text.split(/\bdetailed history\b/i)[1] || '';
+    const labels = /\b(?:previous|prior|former) use[ \t]*:[ \t]*([^\n;|]+)/gi;
+    const statements = /^(?:the vehicle\s+)?(?:was\s+)?(?:previously|formerly) used as (?:an? )?([^\n;|]+)/gim;
+    const usage = [...new Set([...text.matchAll(labels), ...text.matchAll(statements)]
+      .flatMap(match => match[1].split(/\s*(?:,|\/|\band\/or\b|\band\b|\bor\b)\s*/i))
+      .map(value => clean(value).replace(/[.]$/, ''))
+      .filter(Boolean))];
     const useTypes = [
-      ['question_04', /^(?:police|emergency)(?:\b[ -](?:vehicle|service|use))?\b/i],
-      ['question_05', /^(?:taxi|taxicab|limo(?:usine)?)\b/i],
-      ['question_06', /^(?:(?:daily|short[- ]term|commercial|fleet)\s+)?rental\b/i]
+      ['question_04', 'police or emergency use', /^(?:police (?:car|cruiser|vehicle|service|use)|police|emergency(?: vehicle| service| use)?|ambulance)(?:\s*$|[.,])/i],
+      ['question_05', 'taxi or limo use', /^(?:taxi(?:cab)?|taxi cab|limo(?:usine)?)(?:\s+(?:vehicle|use|service))?(?:\s*$|[.,])/i],
+      ['question_06', 'rental use', /^(?:(?:daily|short[- ]term|commercial|fleet)\s+)?rental(?:\s+(?:vehicle|use|fleet|business|company))?(?:\s*$|[.,])/i]
     ];
-    for (const [key, pattern] of useTypes) {
+    const privateOrLease = /^(?:personal|private)(?: (?:use|lease))?$|^(?:lease|leased)$/i;
+    const hasRegistrationRecords = /\b(?:canadian renewal|registration issued or renewed)\b/i.test(history);
+    const usageCanSuggestNo = complete && hasRegistrationRecords && usage.length > 0 && usage.every(value => privateOrLease.test(value)) &&
+      !/\breport status\s*:\s*(?:partial|pending|incomplete)\b/i.test(summary);
+    for (const [key, name, pattern] of useTypes) {
       const use = usage.find(value => pattern.test(value));
       if (use) recordYes(key, 'CARFAX previous use · ' + use);
-      else if (usage.length && !Object.hasOwn(fields, key)) notes[key] = 'CARFAX recorded previous use: ' + usage.join(', ') + '. Verify this use separately.';
+      else if (usageCanSuggestNo) {
+        suggest(key, 'No', `CARFAX lists ${usage.join(', ')}. No ${name} entry found`);
+      } else if (usage.length && !Object.hasOwn(fields, key)) {
+        notes[key] = 'CARFAX recorded previous use: ' + usage.join(', ') + '. Verify this use separately.';
+      }
     }
 
-    const { entries, complete, checks } = registrationEvidence(summary);
     const allNormal = entries.length && entries.every(row => row.brand === 'normal');
     const elsewhere = [...new Set(entries.filter(row => row.location.toLowerCase() !== 'alberta').map(row => row.location))];
     const brandFields = [

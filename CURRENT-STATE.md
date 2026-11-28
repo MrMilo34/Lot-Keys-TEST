@@ -1,3 +1,16 @@
+# LotKeys TEST .54 — CARFAX prior-use evidence
+
+Base TEST .53 is `88ff1a9d24c7528cd14c1a4b56288ea56c704806`. Web build
+095054. See RELEASE-0.9.5.54.md.
+
+- VHC searches for reported prior use first. Specific police/emergency, taxi
+  or limo, and rental entries populate Yes. A full registration and detailed
+  history that records only personal, private or lease use can suggest No for
+  those use types. Missing or ambiguous use and incomplete reports need review.
+- The BMW report describes a lease. The updated editable draft now covers
+  ten of 13 questions while preserving the inspection result and disclosure
+  for review with their own evidence.
+
 # LotKeys TEST .53 — Apply From Sources
 
 Base TEST .52 is `e66e0dcfcd98cee8eccd4ffba671fba0c9438454`.

@@ -100,11 +100,12 @@ test('complete CARFAX covers branding and a used Québec to Alberta transition',
   const evidence = vhc.reportEvidence('history', text, vehicle);
   assert.deepEqual(evidence.fields, {
     odometer: '25,000 km', year: '2017', make: 'LINCOLN', model: 'NAUTILUS', colour: 'Dark Gray',
-    question_02: 'No', question_03: 'No', question_07: 'No', question_08: 'No',
+    question_02: 'No', question_03: 'No', question_04: 'No', question_05: 'No', question_06: 'No',
+    question_07: 'No', question_08: 'No',
     question_10: 'No', question_11: 'Yes', province_country: 'Québec', question_12: 'Yes'
   });
   assert.match(evidence.suggestions.question_08, /checked for Non-repairable/);
-  assert.match(evidence.notes.question_06, /Lease/);
+  assert.match(evidence.suggestions.question_06, /Lease.*No rental use/);
   assert.equal(evidence.fields.inspection_details_1, undefined);
   assert.equal(evidence.fields.question_13, undefined);
   assert.equal(vhc.reportEvidence('history', text.replace('Quebec','Québec') + '\nOut-of-province inspection waived', vehicle).fields.question_12, undefined);
@@ -210,4 +211,38 @@ test('profile VIN annotations are kept for display and the underlying VIN matche
   const wrong = vhc.reportEvidence('history', 'VIN: KM8K12AA0LU489940', annotated);
   assert.equal(wrong.vinMismatch, true);
   assert.deepEqual(wrong.fields, {});
+});
+
+test('prior-use negatives need report coverage and an alternative documented use', () => {
+  const registration = [
+    identity,
+    'Report Status: Complete',
+    'This vehicle has been registered in the following locations:',
+    'In the province of Alberta with Normal branding.',
+    'We checked for: Normal, Non-repairable, Rebuilt, Salvage.',
+    'Detailed History', 'Canadian Renewal', 'Previous Use: Personal'
+  ].join('\n');
+  const keys = ['question_04', 'question_05', 'question_06'];
+  const evidence = vhc.reportEvidence('history', registration, profile);
+  for (const key of keys) assert.equal(evidence.fields[key], 'No');
+  for (const variant of [
+    identity + '\nPrevious Use: Personal',
+    registration.replace('Complete', 'Pending'),
+    registration.replace('Personal', 'Commercial'),
+    registration.replace('Personal', 'Fleet'),
+    registration.replace('Previous Use: Personal', 'Police Reported Accident')
+  ]) {
+    const result = vhc.reportEvidence('history', variant, profile);
+    for (const key of keys) assert.equal(result.fields[key], undefined);
+  }
+});
+
+test('specific prior-use evidence takes precedence, including multiple reported uses', () => {
+  const text = [
+    identity, 'Previous Use: Lease and/or Rental',
+    'Previously used as a police cruiser.',
+    'Previous Use: Limousine', 'Police Reported Accident'
+  ].join('\n');
+  const evidence = vhc.reportEvidence('history', text, profile);
+  for (const key of ['question_04', 'question_05', 'question_06']) assert.equal(evidence.fields[key], 'Yes');
 });
