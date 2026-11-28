@@ -20,6 +20,8 @@ jobs:
         run: |
           node --check lotkeys-compare.js
           node --check lotkeys-compare-ui.js
+          node --check lotkeys-vhc.js
+          node --check lotkeys-vhc-ui.js
           node --check lotkeys-info.js
           node --check lotkeys-messaging.js
           node --check lotkeys-awards.js
@@ -55,11 +57,11 @@ jobs:
           PY
 
       - name: Package unreleased source review
-        run: python3 tools/package-review.py "$RUNNER_TEMP/LotKeys-0.9.5.50-REVIEW-ONLY-source.zip"
+        run: python3 tools/package-review.py "$RUNNER_TEMP/LotKeys-0.9.5.51-REVIEW-ONLY-source.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: LotKeys-0.9.5.50-REVIEW-ONLY-source
-          path: ${{ runner.temp }}/LotKeys-0.9.5.50-REVIEW-ONLY-source.zip
+          name: LotKeys-0.9.5.51-REVIEW-ONLY-source
+          path: ${{ runner.temp }}/LotKeys-0.9.5.51-REVIEW-ONLY-source.zip
           if-no-files-found: error
 
   compare-browser:

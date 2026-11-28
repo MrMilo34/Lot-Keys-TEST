@@ -127,6 +127,7 @@
     return `
       <div class="vhc-fields">${Object.keys(vhc.textFields).slice(0, 7).map(textField).join('')}</div>
       <h3>Vehicle history</h3>
+      <p class="small" data-damage-review hidden>Review the suggested No answers against the vehicle’s known history. CARFAX only includes records it received.</p>
       ${vhc.questions.map((question, index) => {
         const key = vhc.questionKey(index + 1);
         return `<div class="vhc-row"><label class="vhc-question">${question}
@@ -202,8 +203,13 @@
       else reportLink.removeAttribute('href');
     }
 
+    function showDamageReviewNote() {
+      get('[data-damage-review]').hidden = !reports.history?.suggestedNo?.some(key => !Object.hasOwn(edits, key));
+    }
+
     function updateReview() {
       const { values, sources } = vhc.mergeFields(selected, [reports.inspection, reports.history].filter(Boolean), edits);
+      showDamageReviewNote();
       for (const control of review.elements) {
         if (!control.name) continue;
         control.value = values[control.name] ?? '';
@@ -345,6 +351,7 @@
       if (!name) return;
       edits[name] = value;
       get(`[data-source="${name}"]`).textContent = '';
+      showDamageReviewNote();
     };
     submit.onclick = async () => {
       if (!inspectionFile || submit.disabled) return;

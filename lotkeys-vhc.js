@@ -85,19 +85,33 @@
     return fields;
   }
 
-  function historyFields(text) {
+  const damageQuestions = ['question_02', 'question_03', 'question_10'];
+
+  function historyFields(text, suggestedNo = []) {
     const fields = {};
-    const odometer = oneLine(text).match(/\blast reported odometer(?: reading)?\s*[:.]?\s*([\d,]+(?: \d{3})?)\s*(km|mi|miles?)\b/i);
+    const summary = oneLine(text);
+    const odometer = summary.match(/\blast reported odometer(?: reading)?\s*[:.]?\s*([\d,]+(?: \d{3})?)\s*(km|mi|miles?)\b/i);
     if (odometer) fields.odometer = odometerText(odometer[1], odometer[2]);
 
-    // Only accept a scoped, explicit statement. Summary labels and searches are not evidence of a negative.
+    // Keep an explicit answer or a conflict ahead of any summary-based suggestion.
     historyLabels.forEach((label, index) => {
       const rows = new RegExp(`^\\s*(?:${label.source})[ \\t]*:[ \\t]*(yes|no)[.!]?[ \\t]*$`, 'gim');
       const answers = new Set(Array.from(text.matchAll(rows), match => match[1].toLowerCase()));
-      if (answers.size === 1) fields[questionKey(index + 1)] = answers.has('yes') ? 'Yes' : 'No';
+      if (answers.size) fields[questionKey(index + 1)] = answers.size > 1 ? '' : answers.has('yes') ? 'Yes' : 'No';
     });
 
-    const registered = oneLine(text).match(/\b(?:this vehicle has been|the vehicle was) registered in the following locations\b.*?(?=\bwe checked for\b|\bservice records\b|$)/i)?.[0] || '';
+    const noDamageRecords = /\bno (?:accidents?\s*(?:\/|and|or)\s*damage|damage\s*(?:\/|and|or)\s*accidents?) records (?:were )?(?:found|reported)\b/i;
+    const conflictingDamage = /^\s*(?:damage event|(?:police[- ]reported )?accident|collision|fire damage|flood damage|estimated repairs?|insurance claim)(?:\s+(?:reported|recorded|found)\b|[ \t]*:[ \t]*(?!(?:no|none|not (?:reported|found)|n\/a)\b)\S)/im;
+    const noReportedAccidentsBadge = /^[ \t]*no[ \t]+reported[ \t]+accidents[™®]?[ \t]*$/im;
+    if ((noDamageRecords.test(summary) || noReportedAccidentsBadge.test(text)) && !conflictingDamage.test(text)) {
+      for (const key of damageQuestions) {
+        if (Object.hasOwn(fields, key)) continue;
+        fields[key] = 'No';
+        suggestedNo.push(key);
+      }
+    }
+
+    const registered = summary.match(/\b(?:this vehicle has been|the vehicle was) registered in the following locations\b.*?(?=\bwe checked for\b|\bservice records\b|$)/i)?.[0] || '';
     const jurisdictions = new Set();
     const brands = { salvage: 7, 'non-repairable': 8, unsafe: 9 };
     for (const entry of registered.matchAll(/\b(?:in the )?(?:province|territory|state|country) of ([\p{L}][\p{L} .'-]{1,45}?)\s+with\s+([\p{L}-]+)\s+branding\b/giu)) {
@@ -133,7 +147,8 @@
       return { fields: {}, vinMismatch: !!profileVin && vins.length > 0 && !vins.includes(profileVin), issue: vins.length ? 'The report VIN could not be matched to this vehicle.' :
         'The report VIN could not be read. Check the file or enter the values by hand.' };
     }
-    const fields = kind === 'inspection' ? inspectionFields(text) : historyFields(text);
+    const suggestedNo = [];
+    const fields = kind === 'inspection' ? inspectionFields(text) : historyFields(text, suggestedNo);
     if (!profileVin) {
       if (!fields.year || !fields.make || clean(profile.year) !== fields.year ||
           clean(profile.make).toLowerCase() !== fields.make.toLowerCase() ||
@@ -142,7 +157,7 @@
       }
       fields.vin = vins[0];
     }
-    return { fields, issue: '' };
+    return { fields, suggestedNo, issue: '' };
   }
 
   function mergeFields(profile, reports, edits) {
@@ -162,7 +177,8 @@
           continue;
         }
         values[key] = value;
-        sources[key] = report.label;
+        sources[key] = report.suggestedNo?.includes(key) ?
+          'CARFAX found no accident or damage records · Review suggested No' : report.label;
       }
     }
     if (conflicts.has('question_12')) {
