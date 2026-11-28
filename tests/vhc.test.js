@@ -200,3 +200,14 @@ test('only a currently verified Admin Level 2 can save the Store business name',
   scope.store = 'another-store';
   assert.equal(await ctx.getVhcBusinessName(), '');
 });
+
+test('profile VIN annotations are kept for display and the underlying VIN matches reports', () => {
+  const annotated = { ...profile, vin: `${profile.vin} (SS)` };
+  const evidence = vhc.reportEvidence('history', identity + '\nNo Accident/Damage Records Found', annotated);
+  assert.equal(evidence.issue, '');
+  assert.equal(evidence.fields.question_02, 'No');
+  assert.equal(vhc.mergeFields(annotated, [evidence], {}).values.vin, annotated.vin);
+  const wrong = vhc.reportEvidence('history', 'VIN: KM8K12AA0LU489940', annotated);
+  assert.equal(wrong.vinMismatch, true);
+  assert.deepEqual(wrong.fields, {});
+});

@@ -243,7 +243,13 @@
   function reportEvidence(kind, rawText, profile) {
     const text = clean(rawText).normalize('NFC').replace(/\r\n?/g, '\n');
     const vins = vinCandidates(text);
-    const profileVin = clean(profile.vin).toUpperCase();
+    // Match the VIN independently of the Store's annotation, such as "(SS)" in the Profile.
+    const savedVin = clean(profile.vin);
+    const profileVins = vinCandidates(savedVin);
+    if (savedVin && profileVins.length !== 1) {
+      return { fields: {}, issue: 'The Vehicle Profile needs one readable VIN to match reports.' };
+    }
+    const profileVin = profileVins[0];
     if (vins.length !== 1 || (profileVin && vins[0] !== profileVin)) {
       return { fields: {}, vinMismatch: !!profileVin && vins.length > 0 && !vins.includes(profileVin), issue: vins.length ? 'The report VIN could not be matched to this vehicle.' :
         'The report VIN could not be read. Check the file or enter the values by hand.' };
@@ -322,7 +328,16 @@
   async function fillPdf(pdfLib, bytes, values) {
     const doc = await pdfLib.PDFDocument.load(bytes);
     const form = doc.getForm();
-    for (const key of Object.keys(textFields)) form.getTextField(key).setText(clean(values[key]) || undefined);
+    for (const key of Object.keys(textFields)) {
+      const field = form.getTextField(key);
+      const value = clean(values[key]);
+      // The standard template caps VINs at 17 characters. Allow the vehicle's annotation in the draft.
+      if (key === 'vin' && value.length > 17 && vinCandidates(value).length === 1) {
+        if (field.isCombed()) field.disableCombing();
+        field.setMaxLength(value.length);
+      }
+      field.setText(value || undefined);
+    }
     questions.forEach((_, index) => {
       const key = questionKey(index + 1);
       const field = form.getRadioGroup(key);

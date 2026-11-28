@@ -1,25 +1,66 @@
 .lotkeys-vhc [hidden] { display: none; }
-.lotkeys-vhc label { display: grid; gap: 4px; }
-.lotkeys-vhc h3 { margin: 14px 0 8px; }
-.lotkeys-vhc small:empty { display: none; }
-.lotkeys-vhc [data-results] { display: grid; gap: 5px; margin: 6px 0; }
+.lotkeys-vhc h3 { margin: 0 0 10px; font-size: 1rem; }
+.lotkeys-vhc .field { min-width: 0; margin: 0; }
+.lotkeys-vhc .vhc-help { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 4px 0 0; }
+.lotkeys-vhc .vhc-help:empty, .lotkeys-vhc [data-selected]:empty { display: none; }
+.lotkeys-vhc [data-results] { display: grid; gap: 5px; margin-top: 6px; }
 .lotkeys-vhc [data-results] button { text-align: left; }
-.lotkeys-vhc [data-selected] { margin: 8px 0; overflow-wrap: anywhere; }
-.vhc-reports, .vhc-fields {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+.lotkeys-vhc [data-selected] { margin: 10px 0 16px; color: var(--muted); overflow-wrap: anywhere; }
+.vhc-source-inputs { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.vhc-source-inputs legend { font-weight: 800; padding: 0; margin-bottom: 8px; }
+.vhc-reports, .vhc-fields { display: grid; gap: 12px; }
+.vhc-reports { grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr)); }
+.vhc-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); }
+.vhc-source-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
 }
-.vhc-reports section, .vhc-row { border: 1px solid var(--line, #7775); border-radius: 10px; padding: 10px; }
-.vhc-reports :is(label, button, details) { margin-top: 8px; }
-.vhc-reports :is(input, select), .vhc-fields input { min-width: 0; width: 100%; }
-.vhc-reports summary { cursor: pointer; }
-.vhc-row { margin: 6px 0; }
-.vhc-row .vhc-fields { margin-top: 8px; }
-.lotkeys-vhc .vhc-question {
-  grid-template-columns: minmax(0, 1fr) max-content;
+.vhc-source-card > .field + .field, .vhc-source-card > details, .vhc-source-card > button { margin-top: 12px; }
+.vhc-source-card :is(input, select, textarea), .vhc-fields input { min-width: 0; }
+.lotkeys-vhc .field :is(input, select) { min-height: 42px; }
+.vhc-source-card summary { cursor: pointer; font-size: 13px; font-weight: 700; }
+.vhc-source-card details[open] .field { margin-top: 8px; }
+.vhc-link-row { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+.vhc-link-row input { flex: 1 1 160px; }
+.vhc-link-row a { display: inline-flex; align-items: center; text-decoration: none; }
+.vhc-source-card input[type="file"] { font-size: 12px; padding: 7px; }
+.vhc-source-card input[type="file"]::file-selector-button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-right: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.vhc-apply, .vhc-save {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 0;
 }
-.vhc-question small { grid-column: 1 / -1; }
-.lotkeys-vhc [type="submit"] { margin-top: 14px; }
+.vhc-apply { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.vhc-apply p, .vhc-save p { flex: 1 1 240px; }
+.vhc-review-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 20px 0 8px;
+}
+.vhc-review-heading h3 { margin: 0; }
+.vhc-review-heading + p:not([hidden]) { margin-bottom: 8px; }
+.vhc-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
+.vhc-row .vhc-fields { padding-top: 10px; }
+.vhc-question { display: grid; grid-template-columns: minmax(0, 1fr) 103px; gap: 0 10px; align-items: center; }
+.lotkeys-vhc .vhc-question label { margin: 0; color: var(--ink); font-size: 13px; font-weight: 650; }
+.vhc-question select { width: 100%; min-width: 0; }
+.vhc-question small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.vhc-row + .vhc-fields { margin-top: 16px; }
+.vhc-save { margin-top: 10px; }
+.vhc-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
