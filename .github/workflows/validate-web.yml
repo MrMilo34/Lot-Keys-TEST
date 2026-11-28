@@ -57,11 +57,11 @@ jobs:
           PY
 
       - name: Package unreleased source review
-        run: python3 tools/package-review.py "$RUNNER_TEMP/LotKeys-0.9.5.53-REVIEW-ONLY-source.zip"
+        run: python3 tools/package-review.py "$RUNNER_TEMP/LotKeys-0.9.5.54-REVIEW-ONLY-source.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: LotKeys-0.9.5.53-REVIEW-ONLY-source
-          path: ${{ runner.temp }}/LotKeys-0.9.5.53-REVIEW-ONLY-source.zip
+          name: LotKeys-0.9.5.54-REVIEW-ONLY-source
+          path: ${{ runner.temp }}/LotKeys-0.9.5.54-REVIEW-ONLY-source.zip
           if-no-files-found: error
 
   compare-browser:
