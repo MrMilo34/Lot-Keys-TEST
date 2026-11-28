@@ -1,12 +1,12 @@
 {
   "app": "LotKeys",
-  "version": "0.9.5.55",
-  "build": "095055",
+  "version": "0.9.5.56",
+  "build": "095056",
   "release": "vhc-filler-preview",
   "channel": "test",
   "canonicalUrl": "https://mrmilo34.github.io/Lot-Keys-TEST/",
-  "serviceWorkerCache": "lotkeys-app-v095055-vhc-filler-preview",
-  "basedOn": "TEST .54 4abd5c5; signed Android .46 preserved",
+  "serviceWorkerCache": "lotkeys-app-v095056-vhc-filler-preview",
+  "basedOn": "TEST .55 8bbef01; signed Android .46 preserved",
   "androidConnectorVersion": "0.9.5.46",
   "preparedAt": "2026-11-28",
   "androidConnectorDownloadUrl": "https://mrmilo34.github.io/Lot-Keys-TEST/downloads/LotKeys-Connector-TEST-V0.9.5.46.apk",
@@ -22,6 +22,6 @@
     "Regular-user submissions remain browser-dependent; preparation screen wake is best effort.",
     "Paired-PC higher-authority report needs its exact error for diagnosis; only definite relay 401 renewal is addressed.",
     "Automatic Compare remains blocked by approved source access, report rights and private backend.",
-    "VHC reads authorized Google Drive report files and manual sources. Direct CARFAX website links open the CARFAX viewer. Live Drive report access, approval, legal name sync and Android PDF downloads still need pilot verification."
+    "VHC reads authorized Drive reports and local report files. CARFAX viewer links require opening the report before saving a PDF for import. Live Store tests remain pending."
   ]
 }

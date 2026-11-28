@@ -313,3 +313,10 @@ test('Drive reports use fresh authorized media or Docs export and recheck the St
   await assert.rejects(ctx.readVhcDriveReport(link, 1000, checkScope), /Store changed/);
   assert.equal(calls.length, before);
 });
+
+test('automatic saved report detection requires CARFAX headings and history content', () => {
+  assert.equal(vhc.isCarfaxReport('CARFAX Canada\nVehicle History Report\nReport Status: Complete'), true);
+  assert.equal(vhc.isCarfaxReport('CARFAX\nVehicle History Report\nLast Reported Odometer: 15,000 km'), true);
+  assert.equal(vhc.isCarfaxReport('Our inspection referred to the CARFAX vehicle history report.'), false);
+  assert.equal(vhc.isCarfaxReport('Vehicle History Report\nDetailed History\nNo accident records'), false);
+});

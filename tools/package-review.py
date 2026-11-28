@@ -19,7 +19,7 @@ for name in filter(None, paths):
     files.append(name)
 manifest = {'kind': 'UNRELEASED SOURCE REVIEW ONLY', 'version': version['version'],
             'sourceCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
-            'baseCommit': '4abd5c5dd820370fee5d3ad02bbc41eb739e5e9f',
+            'baseCommit': '8bbef010c7741c95fb292ce78b34dfa53aa5b904',
             'nativeApkVersion': version['androidConnectorVersion'], 'newNativeApk': False, 'deployed': False,
             'omittedHistoricalInstallers': omitted, 'sha256': {}}
 output.parent.mkdir(parents=True, exist_ok=True)

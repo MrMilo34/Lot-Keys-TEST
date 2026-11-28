@@ -75,7 +75,7 @@
     }
   }
 
-  async function readFile(file, scan, progress, isCurrent, inspectionProfile) {
+  async function readFile(file, scan, progress, isCurrent, inspectionProfile, textOnly = false) {
     const format = vhc.reportFormat(file);
     if (!format || file.size > maxFileBytes) {
       throw new Error('Choose a PDF, JPG, PNG, WebP or TXT file up to 24 MB.');
@@ -95,11 +95,11 @@
         progress({ stage: `Reading PDF page ${number} of ${pdf.numPages}` });
         const page = await pdf.getPage(number);
         const extracted = pageText((await page.getTextContent()).items);
-        if (extracted.replace(/\s/g, '').length >= 100) {
+        if (textOnly || extracted.replace(/\s/g, '').length >= 100) {
           pages.push(extracted);
           continue;
         }
-        if (number > 6) throw new Error('For scanned reports, select up to six pages or paste the report text.');
+        if (number > 6) throw new Error('For scanned reports, choose a file with up to six pages.');
         const scale = Math.min(3, 1700 / page.getViewport({ scale: 1 }).width);
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement('canvas');
@@ -166,20 +166,13 @@
                   <p class="vhc-help" data-link-help></p>
                 </div>
                 <div class="field">
-                  <label for="vhc-history-file">Report file</label>
+                  <label for="vhc-history-file">Choose report PDF or file</label>
                   <input id="vhc-history-file" data-upload="history" type="file" accept=".pdf,.txt,.jpg,.jpeg,.png,.webp">
                 </div>
                 <div class="field" data-history-picker hidden>
                   <label for="vhc-history-document">Report in Vehicle Profile documents</label>
                   <select id="vhc-history-document" data-history-documents></select>
                 </div>
-                <details data-paste>
-                  <summary>Paste report text</summary>
-                  <div class="field">
-                    <label class="vhc-sr-only" for="vhc-report-text">CARFAX report text</label>
-                    <textarea id="vhc-report-text" data-report-text rows="5" placeholder="Paste the full report, including Registration and Detailed History."></textarea>
-                  </div>
-                </details>
               </section>
               <section class="vhc-source-card" aria-labelledby="vhc-inspection-heading">
                 <h3 id="vhc-inspection-heading">AMVIC inspection</h3>
@@ -216,7 +209,6 @@
     const historyDocs = get('[data-history-documents]');
     const historyUpload = get('[data-upload="history"]');
     const inspectionUpload = get('[data-upload="inspection"]');
-    const reportText = get('[data-report-text]');
     const applyButton = get('[data-apply-sources]');
     const sourceInputs = get('[data-source-inputs]');
     const pending = new Set();
@@ -228,6 +220,7 @@
     const reportUrl = get('[data-url]');
     let selected, revision = 0, searchRevision = 0, automaticHistoryDocument = false;
     let reports, edits, inspectionFile, documents = [], businessName = '', businessNameUnavailable = false;
+    let documentsReady = Promise.resolve();
     const businessNameResult = getBusinessName().then(name => ({ name })).catch(() => ({ name: '', unavailable: true }));
 
     const isCurrent = version => modal.open && root.isConnected && revision === version;
@@ -242,8 +235,8 @@
       if (url) reportLink.href = url;
       else reportLink.removeAttribute('href');
       get('[data-link-help]').textContent = drive ? 'Apply From Sources reads this file through your Google Drive connection.' :
-        url ? 'To use this report, attach a copy or choose it from the Vehicle Profile documents.' :
-        'Add a Google Drive report link or choose a report below.';
+        url ? 'Open CARFAX, use Print to save a PDF, then choose the file below.' :
+        'Choose a report file or enter a Google Drive file link.';
     }
 
     function showEvidenceReviewNote() {
@@ -271,7 +264,7 @@
       get('[data-answer-count]').textContent = `${answered} of ${vhc.questions.length} answered`;
     }
 
-    async function selectProfile(profile) {
+    function selectProfile(profile) {
       const version = ++revision;
       searchRevision++;
       selected = profile;
@@ -284,7 +277,6 @@
       sourceInputs.disabled = false;
       applyButton.disabled = false;
       applyButton.textContent = 'Apply From Sources';
-      get('[data-paste]').open = false;
       get('[data-history-picker]').hidden = true;
       historyDocs.replaceChildren();
       results.replaceChildren();
@@ -296,7 +288,7 @@
       reportUrl.value = profile.carfaxUrl || '';
       updateLink();
       if (vhc.driveReportLink(reportUrl.value)) pending.add('history');
-      root.querySelectorAll('[data-upload], [data-report-text]').forEach(control => { control.value = ''; });
+      root.querySelectorAll('[data-upload]').forEach(control => { control.value = ''; });
       updateReview();
       status.textContent = '';
       docs.replaceChildren(new Option('Loading documents…', ''));
@@ -306,8 +298,7 @@
         businessNameUnavailable = unavailable;
         updateReview();
       });
-      try {
-        const available = await listDocuments(profile);
+      documentsReady = listDocuments(profile).then(available => {
         if (!isCurrent(version)) return;
         documents = available.filter(file => (vhc.reportFormat(file) ||
           (file.driveFileId && file.type === 'application/vnd.google-apps.document')) && !(Number(file.size) > maxFileBytes));
@@ -328,9 +319,9 @@
           }
         }
         if (docs.options.length === 1) docs.options[0].textContent = 'No inspection documents found';
-      } catch {
-        if (isCurrent(version)) docs.replaceChildren(new Option('Documents unavailable · choose a file instead', ''));
-      }
+      }).catch(() => {
+        if (isCurrent(version)) docs.replaceChildren(new Option('Documents unavailable · choose a file', ''));
+      });
     }
 
     async function searchProfiles() {
@@ -379,8 +370,34 @@
       const link = history ? vhc.driveReportLink(reportUrl.value) : null;
       if (file) return { label: file.name, file };
       if (document && (!link || !automaticHistoryDocument)) return { label: document.name, document };
-      if (history && reportText.value.trim()) return { label: 'Pasted CARFAX report', text: reportText.value.trim() };
       return link ? { label: 'Google Drive report', link } : null;
+    }
+
+    async function findSavedCarfax(profile, current) {
+      const candidates = documents.filter(document => {
+        const format = vhc.reportFormat(document);
+        const namedInspection = /\b(inspection|amvic|assessment)\b/i.test(document.name.replace(/_/g, ' '));
+        return !namedInspection && (format === 'pdf' || format === 'text' ||
+          document.type === 'application/vnd.google-apps.document');
+      }).slice(0, 6);
+      let match;
+      for (const document of candidates) {
+        if (!current()) return null;
+        let text;
+        try {
+          const file = await getDocument(document, 'history', maxFileBytes);
+          if (!current()) return null;
+          text = await readFile(file, scan, () => {}, current, undefined, true);
+        } catch {
+          continue;
+        }
+        if (!current() || !vhc.isCarfaxReport(text)) continue;
+        const evidence = vhc.reportEvidence('history', text, profile);
+        if (evidence.issue) continue;
+        if (match) throw new Error('More than one CARFAX report matches. Choose the current report in Vehicle Profile documents.');
+        match = { kind: 'history', label: document.name, evidence };
+      }
+      return match;
     }
 
     async function applySources() {
@@ -392,15 +409,6 @@
         const source = sourceFor(kind);
         return source ? [{ kind, ...source }] : [];
       });
-      if (!sources.length) {
-        status.textContent = 'Attach a report or paste the CARFAX text, then apply.';
-        if (vhc.safeReportUrl(reportUrl.value)) {
-          get('[data-paste]').open = true;
-          reportText.focus();
-        }
-        return;
-      }
-
       applyButton.disabled = true;
       sourceInputs.disabled = true;
       applyButton.textContent = 'Reading sources…';
@@ -409,9 +417,25 @@
       let applied = 0;
       try {
         await checkScope();
+        if (!sources.some(source => source.kind === 'history')) {
+          status.textContent = 'Checking Vehicle Profile documents…';
+          await documentsReady;
+          if (!current()) return;
+          delete reports.history;
+          const chosen = sourceFor('history');
+          if (chosen) sources.unshift({ kind: 'history', ...chosen });
+          else {
+            try {
+              const saved = await findSavedCarfax(profile, current);
+              if (saved) sources.unshift(saved);
+            } catch (error) {
+              messages.push(errorText(error));
+            }
+          }
+        }
         for (const source of sources) {
           if (!current()) return;
-          const { kind, label, document, text, link } = source;
+          const { kind, label, document, link } = source;
           status.textContent = `Reading ${label}…`;
           delete reports[kind];
           if (kind === 'inspection') {
@@ -419,21 +443,24 @@
             submit.hidden = true;
           }
           try {
-            let file = source.file;
-            if (link) {
-              file = await getDriveReport(link, maxFileBytes);
+            let evidence = source.evidence;
+            if (!evidence) {
+              let file = source.file;
+              if (link) {
+                file = await getDriveReport(link, maxFileBytes);
+                if (!current()) return;
+              } else if (document) {
+                file = await getDocument(document, kind, maxFileBytes);
+                if (!current()) return;
+              }
+              const read = await readFile(file, scan, progress => {
+                if (current()) status.textContent = `${label} · ${progress.stage || 'Reading'}`;
+              }, current, kind === 'inspection' ? profile : undefined);
               if (!current()) return;
-            } else if (document) {
-              file = await getDocument(document, kind, maxFileBytes);
+              await checkScope();
               if (!current()) return;
+              evidence = vhc.reportEvidence(kind, read, profile);
             }
-            const read = text ?? await readFile(file, scan, progress => {
-              if (current()) status.textContent = `${label} · ${progress.stage || 'Reading'}`;
-            }, current, kind === 'inspection' ? profile : undefined);
-            if (!current()) return;
-            await checkScope();
-            if (!current()) return;
-            const evidence = vhc.reportEvidence(kind, read, profile);
             if (kind === 'inspection' && source.file && !evidence.vinMismatch && !queuedInspections.has(source.file)) {
               inspectionFile = source.file;
               submit.hidden = false;
@@ -457,9 +484,14 @@
         await checkScope();
         if (!current()) return;
         updateReview();
+        const saved = sources.find(source => source.kind === 'history' && source.evidence);
+        const savedText = saved && reports.history ? `Used ${saved.label} from Vehicle Profile documents.` : '';
         const appliedText = applied ? `Applied ${applied} ${applied === 1 ? 'source' : 'sources'}. Review the checklist below.` : '';
-        const linkOnly = !sources.some(source => source.kind === 'history') && vhc.safeReportUrl(reportUrl.value);
-        status.textContent = [appliedText, ...messages, linkOnly && 'Attach the CARFAX report PDF or paste its text to fill from CARFAX.'].filter(Boolean).join(' ');
+        const missingHistory = !sources.some(source => source.kind === 'history');
+        const guidance = missingHistory && vhc.safeReportUrl(reportUrl.value) ?
+          'Open CARFAX and save the report as a PDF, then choose it or select an existing report document.' :
+          !sources.length ? 'Choose a report or inspection file, or add a Google Drive report link.' : '';
+        status.textContent = [savedText, appliedText, ...messages, guidance].filter(Boolean).join(' ');
       } catch (error) {
         if (current()) status.textContent = errorText(error);
       } finally {
@@ -479,25 +511,12 @@
     };
     applyButton.onclick = applySources;
     historyUpload.onchange = () => {
-      if (historyUpload.files.length) {
-        historyDocs.value = '';
-        reportText.value = '';
-      }
+      if (historyUpload.files.length) historyDocs.value = '';
       markSourceChanged('history');
     };
     historyDocs.onchange = () => {
       automaticHistoryDocument = false;
-      if (historyDocs.value) {
-        historyUpload.value = '';
-        reportText.value = '';
-      }
-      markSourceChanged('history');
-    };
-    reportText.oninput = () => {
-      if (reportText.value.trim()) {
-        historyUpload.value = '';
-        historyDocs.value = '';
-      }
+      if (historyDocs.value) historyUpload.value = '';
       markSourceChanged('history');
     };
     inspectionUpload.onchange = () => {
@@ -584,7 +603,6 @@
       modal.removeEventListener('close', clearClosedChecklist);
       if (!root.isConnected) return;
       revision++;
-      reportText.value = '';
       historyUpload.value = '';
       inspectionUpload.value = '';
       reports = {};

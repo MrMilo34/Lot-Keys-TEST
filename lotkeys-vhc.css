@@ -18,11 +18,9 @@
   padding: 14px;
   background: color-mix(in srgb, var(--accent) 5%, var(--card));
 }
-.vhc-source-card > .field + .field, .vhc-source-card > details, .vhc-source-card > button { margin-top: 12px; }
-.vhc-source-card :is(input, select, textarea), .vhc-fields input { min-width: 0; }
+.vhc-source-card > .field + .field, .vhc-source-card > button { margin-top: 12px; }
+.vhc-source-card :is(input, select), .vhc-fields input { min-width: 0; }
 .lotkeys-vhc .field :is(input, select) { min-height: 42px; }
-.vhc-source-card summary { cursor: pointer; font-size: 13px; font-weight: 700; }
-.vhc-source-card details[open] .field { margin-top: 8px; }
 .vhc-link-row { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
 .vhc-link-row input { flex: 1 1 160px; }
 .vhc-link-row a { display: inline-flex; align-items: center; text-decoration: none; }
@@ -63,4 +61,3 @@
 .vhc-question small { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .vhc-row + .vhc-fields { margin-top: 16px; }
 .vhc-save { margin-top: 10px; }
-.vhc-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
