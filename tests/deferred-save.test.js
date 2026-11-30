@@ -77,3 +77,67 @@ test('existing Profile folders keep the current Vehicle name during the foundati
 test('a protocol-2 newer remote edit or PDF conflict cannot fall through to browser overwrites',async()=>{
  const f=completionFixture();f.ctx.window.LotKeysNativeTransfers.wait=async()=>{throw Object.assign(Error('The Info Sheet was changed elsewhere. Its newer PDF has been preserved.'),{nativeState:'needs_reconcile',snapshot:{}});};await assert.rejects(f.ctx.nativeVehicleTransfer(f.v,{rootId:scope.store},()=>{},{resumeOnly:true}),/newer PDF has been preserved/);assert.equal(f.stored().drive.nativeFinalizationPending,true);assert.ok(f.stored().drive.nativeTransfer);assert.equal(f.v.drive.nativeTransfer.reconcile,undefined);
 });
+
+for (const initialState of ['staging', 'complete']) {
+  test('Profile Sync recovers a blank Android receipt when the original plan is ' + initialState, async () => {
+    const f = completionFixture();
+    f.v.drive.nativeTransfer.id = '';
+    f.change(row => { row.drive.nativeTransfer.id = ''; });
+    const plan = structuredClone(f.v.drive.nativeTransfer.plan);
+    const id = 'a'.repeat(64), calls = [];
+    const result = { id: plan.assets[0].driveId, name: plan.assets[0].name };
+    function snapshot(state) {
+      return { ...plan, id, state, assets: plan.assets.map(asset => ({
+        ...asset, staged: state === 'staging' ? 0 : asset.size,
+        ...(state === 'complete' ? { confirmed: asset.size, result } : {})
+      })), finalizerResults: { directory: { id: 'pdf-reserved-123', fingerprint: 'fp' } } };
+    }
+    const phone = f.ctx.window.LotKeysPhone;
+    phone.uploadCall = async (op, input) => {
+      calls.push(op);
+      if (op === 'prepare') {
+        assert.deepEqual(input, plan);
+        return snapshot(initialState);
+      }
+      assert.equal(input.id, id, 'only Android-issued IDs can be queried');
+      assert.equal(f.stored().drive.nativeTransfer.id, id);
+      if (op === 'chunk') return { staged: Buffer.from(input.base64, 'base64').length };
+      if (op === 'commit') return snapshot('queued');
+      assert.equal(op, 'status');
+      return snapshot('complete');
+    };
+    f.ctx.window.LotKeysNativeTransfers = {
+      ...Native,
+      handoff: (plan, sources, options) => Native.handoff(plan, sources, { ...options, phone }),
+      wait: (id, scope, options) => Native.wait(id, scope, { ...options, phone })
+    };
+    f.ctx.saveVehicleSyncState = () => {};
+    f.ctx.restoreVehicleSyncState = () => {};
+    f.ctx.buildVehicleProfileName = () => f.v.name;
+    f.ctx.structure = async () => ({ rootId: scope.store });
+    f.ctx.config = async () => ({});
+    f.ctx.setting = async key => ({ currentUserAdminLevel: 2, currentAccountEmail: scope.account, storeFolderId: scope.store })[key];
+    const start = html.indexOf('  async function prepareDeferredVehicleSave(');
+    const end = html.indexOf('  async function syncVehicleState(', start);
+    vm.runInContext(html.slice(start, end), f.ctx);
+    await f.ctx.syncVehicle(f.v, { force: true });
+    assert.deepEqual(calls, initialState === 'staging' ? ['prepare', 'chunk', 'commit', 'status'] : ['prepare', 'status']);
+    assert.equal(f.stored().syncStatus, 'synced');
+    assert.equal(f.stored().photos[0].driveFileId, result.id);
+    assert.equal(await f.stored().photos[0].blob.text(), 'original');
+    assert.equal(f.stored().drive.directoryPdfId, 'pdf-reserved-123');
+  });
+}
+
+test('a blank receipt for a different edit is kept without sending a cancellation', async () => {
+  const f = completionFixture();
+  f.v.drive.nativeTransfer.id = '';
+  f.v.updatedAt++;
+  f.change(row => { row.drive.nativeTransfer.id = ''; row.updatedAt = f.v.updatedAt; });
+  await assert.rejects(
+    f.ctx.nativeVehicleTransfer(f.v, { rootId: scope.store }, () => {}, { resumeOnly: true, force: true }),
+    /plan has been kept for recovery/
+  );
+  assert.equal(f.stored().drive.nativeTransfer.plan.context.revision, scope.revision);
+  assert.equal(await f.stored().photos[0].blob.text(), 'original');
+});
