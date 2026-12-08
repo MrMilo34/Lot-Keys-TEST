@@ -149,3 +149,43 @@ test('a failed background cache write reports an error to the open screen',async
   f.ctx.DB.update=async(...args)=>{if(writes++)throw Error('storage full');return update(...args)};
   await f.ctx.hydrateVehicleAssets(f.vehicle,{onUpdate:v=>updates.push(v)});assert.equal(updates.at(-1).mediaHydration.status,'error');assert.match(updates.at(-1).mediaHydration.error,/storage/);
 });
+
+test('a cold PC reads completed phone media when the vehicle edit revision stays the same',async()=>{
+  const f=fixture('processing_elsewhere');
+  const completed={...f.vehicle,drive:{...f.vehicle.drive,nativeFinalizationPending:false}};
+  f.vehicle.drive.nativeFinalizationPending=true;f.vehicle.photos=[];f.set(f.vehicle);
+  f.ctx.structure=async()=>({});f.ctx.readInventoryIndex=async()=>({entries:[completed]});
+  f.ctx.scanVehicleProfile=async()=>({...completed,syncStatus:'synced'});
+  f.ctx.listFiles=async query=>query.includes("'photos'")?Array.from({length:47},(_,i)=>({
+    id:'drive-'+i,name:String(i+1).padStart(2,'0')+' - car.jpg',mimeType:'image/jpeg',appProperties:{lotkeysAssetId:'PH-'+i}
+  })):query.includes("'videos'")?[{id:'drive-video',name:'walkaround.mp4',mimeType:'video/mp4'}]:[];
+  const result=await f.ctx.hydrateVehicleAssets(f.vehicle);
+  assert.equal(result.photos.length,47);assert.equal(result.videos.length,1);
+  assert.equal(result.photos[46].id,'PH-46');assert.equal(result.mediaHydration.loadedCount,47);
+});
+
+test('the inventory refresh signature changes on phone completion with identical record ID, revision and folder',()=>{
+  const start=html.indexOf('  function inventoryIndexSignature(');
+  const ctx={};vm.createContext(ctx);vm.runInContext(html.slice(start,html.indexOf('\n',start)),ctx);
+  const row={id:'vehicle',updatedAt:17,drive:{profileFolderId:'folder',nativeFinalizationPending:true}};
+  const pending=ctx.inventoryIndexSignature([row]);row.drive.nativeFinalizationPending=false;
+  assert.notEqual(ctx.inventoryIndexSignature([row]),pending);
+});
+
+test('pending phone work and other profiles cannot unlock the cached vehicle',async()=>{
+  for(const drive of [{profileFolderId:'profile',nativeFinalizationPending:true},{profileFolderId:'other',nativeFinalizationPending:false}]){
+    const f=fixture('processing_elsewhere');f.vehicle.drive.nativeFinalizationPending=true;f.set(f.vehicle);
+    f.ctx.structure=async()=>({});f.ctx.readInventoryIndex=async()=>({entries:[{...f.vehicle,drive}]});
+    await f.ctx.hydrateVehicleAssets(f.vehicle);assert.equal(f.calls.writes,0);assert.equal(f.calls.scans,0);
+  }
+});
+
+test('a saved file ID resolves the exact selected image even without phone-specific asset metadata',()=>{
+  const start=html.indexOf('  function adoptListingVehicleGallery('),ctx={};
+  vm.createContext(ctx);vm.runInContext(html.slice(start,html.indexOf('  async function hydrateVehicleForListingUi(',start)),ctx);
+  const listing={photoOrder:['phone-2','phone-1'],photoPickerOrder:['phone-1','phone-2'],inventoryPhotoFiles:{'phone-1':'file-A','phone-2':'file-B'}};
+  const remote={photos:[{id:'DRV-file-A',driveFileId:'file-A',name:'same.jpg'},{id:'DRV-file-B',driveFileId:'file-B',name:'same.jpg'}]};
+  ctx.adoptListingVehicleGallery(listing,{photos:[]},remote);
+  assert.deepEqual([...listing.photoOrder],['DRV-file-B','DRV-file-A']);
+  assert.deepEqual([...listing.photoPickerOrder],['DRV-file-A','DRV-file-B']);
+});

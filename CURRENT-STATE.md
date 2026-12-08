@@ -1,3 +1,42 @@
+# Unreleased TEST fix for cross-device vehicle galleries
+
+Base web TEST 0.9.5.57, commit `96801cf9f2620e318040099a759d7ad8e6bf628b`.
+Signed connector 0.9.5.46. Branch `fix/pc-vehicle-gallery`. Pending review and release.
+
+A read-only comparison of a reported profile, its two media folders, the inventory
+index and the matching personal listing established that Drive held 47 images and
+one video. The listing referenced the correct vehicle and selected 19 inventory
+photo IDs. The inventory index marked the native save complete. Device logs were
+unavailable. No store files were modified by the investigation.
+
+The PC refresh previously treated a pending index and the completed index as equal
+when the edit revision and folder ID stayed the same. A listing could abandon
+gallery loading when Drive took more than 700 ms to become ready. The posting view
+also missed late gallery notifications. The editor filtered saved photo IDs against
+its partial local gallery during display and again on a text-only save.
+
+The patch detects finalization changes, checks a matching completed index entry
+on opening a remotely pending vehicle, and streams late gallery updates to the
+open listing. Partial reads preserve the selection. New listing saves include
+confirmed Drive file references when available for matching across clients.
+A delayed listing-card thumbnail merges into the current row. Existing listings
+still use their saved asset IDs. Missing identity is left unresolved.
+
+Checks run from the repository root:
+
+- `node --test tests/*.test.js` — 548 passed.
+- The workflow's 23 JavaScript syntax checks and the inline application scripts passed.
+- `LOTKEYS_CHROMIUM=/path/to/chromium python tests/listing-gallery-browser.py` —
+  Chromium, isolated IndexedDB, simulated slow Drive. All 19 selections rendered
+  in their saved order. A title edit during an incomplete gallery read retained
+  the 19 selections and the 47-item picker order. No live uploads in this test.
+
+Real-device acceptance after a TEST deployment: open the existing profile on the
+affected PC and check 47 photos plus one video. Open its existing listing and
+check the 19 chosen photos in phone order, including the cover. Repeat separately
+for a non-admin account if that user's symptoms can be reproduced. No connection
+to that separate report has been established.
+
 # LotKeys TEST 0.9.5.57 — Vehicle upload recovery
 
 Web build 095057 follows TEST .56 at f93c9acff449a671240001d0923a9eb2ffad09b1.
