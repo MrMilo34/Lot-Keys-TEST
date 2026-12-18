@@ -2,6 +2,18 @@
 
 Base TEST 0.9.5.57 at 96801cf9f2620e318040099a759d7ad8e6bf628b. This draft keeps the .57 metadata. Android remains .46. No merge, deployment, Google configuration change, live access change or migration. To discard the draft keep TEST main as it is.
 
+## Private integrated pass .57 DIR.3
+
+[Draft PR #33](https://github.com/MrMilo34/Lot-Keys-TEST/pull/33) continues from `1de2eae87a0a7b5169a9819d92786084e9bd9b2a`. The served TEST index matched main `96801cf9f2620e318040099a759d7ad8e6bf628b` (Git blob `9c26070e15758f71278eb3917902514ca32b896f`), with version 0.9.5.57 / 095057. DIR.3 identifies only the private artifact. No production, Pages, Android .46, persisted data, settings, cache version or permissions change. To roll back this pass, retain the earlier draft revision. No installation or data reset is necessary.
+
+The private Library file `LotKeys-Inventory-Directory-Private.html` is 1,477,123 bytes. SHA-256 of both the original and Library readback is `08d18aa216d2cbd2c8da614664e665da491d7f99809f67f52fb71c72d7655f00`. Keep the file and its input outside this repository.
+
+- Open in a JavaScript-capable browser, tap DEMO-12 in Inventory and scroll to Copy Vehicle Directory Link. View customer page opens the customer layout separately. Close it to return to the staff preview and PDF controls. Repeat with Include FB Photos, then switch the synthetic sender from Inventory. Alex at Pine has three photos by default and four with FB. Sam at Pine has a different third photo. Lake repeats the stock number without Pine's address or history claims.
+- The builder extracts the actual Inventory renderer, card handlers, profile, identity and media resolvers from index.html. The synthetic adapter supplies in-memory users, permissions, Store records, blobs and approved sample history only. This is a slice of the app. Login, writes, folder navigation, PDF delivery, external destinations, Sync and unrelated routes are disabled. Existing app actions remain in source. The older sample-summary behavior below applies only to the separate standalone lab.
+- `node tools/package-directory-integrated.cjs /private/LotKeys-Directory-Auto-Galaxy.html /private/LotKeys-Inventory-Directory-Private.html` requires the hash-pinned approved prior input. Run `CHROMIUM=/path/to/chrome node tests/directory-integrated.cjs /private/LotKeys-Inventory-Directory-Private.html` with Playwright. No private artwork is added to source.
+- 560 Node tests passed, eight inline script blocks parsed and diff checks passed. At 390 × 844 Chromium exercised Inventory search, profile controls, tag, two sender identities, same stock across stores, optional FB, video playback and pause, gallery enlargement and position, accessible report strip and missing address. No clipboard write or external HTTP request. The separate local browser lab also passed. No physical Galaxy, authenticated Drive, live PDF, alert delivery or cross-device test.
+- The profile has no issuer configured. It explicitly leaves the clipboard alone. A synthetic issuer test covers success, denial and stale context. To enable actual Copy, connect an approved HTTPS service that authenticates the sender, checks current Store, vehicle and media access, binds the sender privately and issues an expiring revocable opaque token. Serve the customer projection and approved bytes only. Check a second signed-out device, invalidation, forwarding and sender isolation before enabling it. No public links or view tracking in this pass.
+
 ## What can be tried
 
 In the draft web app the existing Directory open icon on a processed vehicle opens an HTML preview with the salesperson name, saved Store information and scoped logo. It composes verified media automatically. Open PDF and Copy PDF Link keep working during validation. The PDF and processor contracts remain intact. Selection in the preview never uploads the file. No Drive folder URL is emitted by the Directory. Hosted sharing is pending.
@@ -10,7 +22,7 @@ Open Vehicle Listing Photos is conditional on access to Listings and a matching 
 
 A full resumable receipt avoids a second metadata request for regular-user contributions. Incomplete receipts still fetch details. Listing photo transfers use at most two workers with distinct IDs. Data Saver and known slower networks use one. Existing resume keys, accepted-file lookup, .57 native recovery and Android are preserved. This does not establish transfer speed or lock-screen completion.
 
-## Automatic Directory composition • PR #33
+## Earlier standalone pass • PR #33
 
 Base draft `89fa40915622c7e88395be4c1a5a6277a6ceeffa`. Restore that revision for the previous preview. TEST main stays on .57 at `96801cf9f2620e318040099a759d7ad8e6bf628b`. No merge, publication, permissions, native, processor or data changes.
 

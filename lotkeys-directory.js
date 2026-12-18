@@ -346,7 +346,46 @@
     }
     return ()=>{clearTimeout(timer);delete el.setPhotos;abort.abort()};
   }
-  function preview(info,existing,openPdf,loadMedia,includeFacebook=false,copy=false,copyPdf=null){
+  // Reserved for a trusted, authenticated issuer. The draft has no host.
+  // A request identifies a vehicle and optional FB choice, never a sender or folder.
+  async function copyDirectory(service,request,write=url=>navigator.clipboard.writeText(url)){
+    if(!service)return 'No link copied. Directory hosting is not connected. Private preview only.';
+    try{
+      const {origin,issue,current}=service;
+      const host=new URL(origin);
+      if(!request.vehicle || host.protocol!=='https:' || origin!==host.origin || host.port ||
+        !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host.hostname) ||
+        /(^|\.)(localhost|local|invalid|test|internal|example|example\.(com|net|org)|google\.com)$/i.test(host.hostname) ||
+        current()!==true)throw Error();
+      const receipt=await issue({vehicle:request.vehicle,includeFacebook:request.includeFacebook===true});
+      // The adapter must verify the server receipt against the original authenticated
+      // context and this exact request. Never accept a redirect or arbitrary URL.
+      if(!receipt || receipt.ready!==true || !/^[A-Za-z0-9_-]{43}$/.test(receipt.token) ||
+        typeof receipt.token!=='string' || service.matches(receipt,request)!==true || current()!==true)throw Error();
+      await write(origin+'/d/'+receipt.token);
+      return 'Vehicle Directory link copied.';
+    }catch{return 'Could not copy a verified Directory link. Preview only.'}
+  }
+  function customerPage(dialog){
+    const page=document.createElement('dialog'),article=dialog.querySelector('article');
+    const marker=document.createComment('Directory');
+    page.className='lk-customer';page.setAttribute('aria-label','Customer Directory');
+    const close=document.createElement('button');
+    close.type='button';close.className='lk-return';close.textContent='×';
+    close.setAttribute('aria-label','Close customer page');close.onclick=()=>page.close();
+    // Keep the same media and gallery position. No staff header or actions in the page.
+    article.before(marker);page.append(close,article);document.body.append(page);
+    const end=()=>page.close();
+    dialog.addEventListener('close',end,{once:true});
+    page.onclose=()=>{
+      dialog.removeEventListener('close',end);
+      article.querySelector('video')?.pause();
+      if(dialog.open)marker.replaceWith(article);
+      page.remove();
+    };
+    page.showModal();
+  }
+  function preview(info,existing,openPdf,loadMedia,includeFacebook=false,copy=false,copyPdf=null,vehicle=''){
     const dialog=document.createElement('dialog');
     dialog.className='lk-dialog';
     dialog.innerHTML='<form method="dialog"><strong>Directory preview</strong><button>Close</button></form><small role="status">Checking shareable media…</small><article></article>';
@@ -376,11 +415,14 @@
       }
       if(!dialog.open)return;
       stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos);
-      status.textContent=copy?await copySample(media):'Private preview only. No customer link or alerts.';
+      status.textContent=copy?await copyDirectory(null,{vehicle,includeFacebook}):'Private preview only. No customer link or alerts.';
+      const view=document.createElement('button');
+      view.type='button';view.className='lk-view';view.textContent='View customer page';
+      view.onclick=()=>customerPage(dialog);status.after(view);
     }
     if(loadMedia)show();
     else{status.textContent='Private preview only.';stop=render(dialog.querySelector('article'),info)}
   }
-  const api={project,render,preview,galleryItems,compose,copySample,snapshot};
+  const api={project,render,preview,galleryItems,compose,copySample,copyDirectory,snapshot};
   if(typeof module==='object')module.exports=api;else root.LotKeysDirectory=api;
 })(globalThis);

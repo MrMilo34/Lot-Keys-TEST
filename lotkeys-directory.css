@@ -57,3 +57,9 @@
 .lk-dialog .lk-pdf{padding:12px;background:white;border:1px solid #b1c7bc;border-radius:10px;color:#174434;font:inherit;cursor:pointer;margin-top:10px}
 .share-actions:has(.lk-staff-row)>button{flex:1 0 100%}
 @media(max-width:400px){.lk-dialog form strong{font-size:13px}.lk-dialog form button{font-size:13px;padding:10px}}
+
+.lk-dialog form{gap:6px;flex-wrap:wrap}
+.lk-dialog .lk-view{width:100%;margin:0 0 12px;padding:12px;font:600 15px system-ui;border-radius:10px;border:none;color:white;background:#14624e;cursor:pointer}
+dialog.lk-customer{box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#eff4f2;overflow:auto;overscroll-behavior:contain}
+.lk-customer::backdrop{background:#eff4f2}
+.lk-customer .lk-return{display:block;margin:6px auto 6px max(8px,calc(50% - 310px));width:42px;height:42px;padding:0;border:0;border-radius:50%;font:26px system-ui;color:#174434;background:#fff;cursor:pointer}
