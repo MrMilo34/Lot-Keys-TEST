@@ -1296,7 +1296,7 @@ const DriveSync = (() => {
     });
   }
   async function createResumableSession(blob,metadata,token){
-    const start=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink,appProperties',{
+    const start=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,appProperties,parents',{
       method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':blob.type||'application/octet-stream','X-Upload-Content-Length':String(blob.size)},body:JSON.stringify(metadata)
     });
     if(start.status===401){const e=new Error('Google Drive authorization expired while starting the upload.');e.code='AUTH_REQUIRED';e.status=401;throw e}
@@ -2399,7 +2399,9 @@ async function uploadVehicleContributionItems(v,request,kind,items=[],onProgress
     report(0);
     const assetId=item.id||`CONTRIB-${request.id}-${kind}-${i+1}`;
     const existing=existingByAssetId.get(String(assetId)),created=existing||await resumableCreate(blob,{name:safeName,parents:[folder.id],appProperties:{lotkeysRole:'vehicleContributionAsset',lotkeysVehicleId:String(v.id),lotkeysContributionId:String(request.id),lotkeysContributionUser:String(request.userName||''),lotkeysAssetId:String(assetId),lotkeysAssetKind:kind}},loaded=>report(loaded),`contrib:${v.id}:${request.id}:${kind}:${assetId}`);
-    const full=existing||await driveGet(created.id,'id,name,mimeType,webViewLink,appProperties,parents').catch(()=>created);done+=bytes;report(bytes,'complete');
+    const complete=created?.name && created.mimeType && created.webViewLink && created.parents?.includes(folder.id);
+    const full=existing || (complete ? created : await driveGet(created.id,'id,name,mimeType,webViewLink,appProperties,parents').catch(()=>created));
+    report(bytes,'complete');done+=bytes;
     out.push({id:assetId,name:String(full.name||safeName),type:String(full.mimeType||item.type||blob.type||''),driveFileId:String(full.id||created.id||''),webViewLink:String(full.webViewLink||''),parentFolderId:folder.id,status:'pending',contributedByUserName:request.userName||'',contributionId:request.id});
     await onCheckpoint(out[out.length-1]);
   }
@@ -3169,6 +3171,27 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     if(v?.id){const s=await structure(),userFolders=await listFiles(`'${qEscape(s.usersId)}' in parents and mimeType = '${qEscape(FOLDER_MIME)}' and trashed = false`,'files(id,name,mimeType,appProperties,properties)');await Promise.allSettled(userFolders.map(async userFolder=>{const more=await findChildByAppProperty(userFolder.id,'lotkeysRole','userMore',FOLDER_MIME).catch(()=>null)||await findChildByName(userFolder.id,'More',FOLDER_MIME).catch(()=>null);if(!more)return;const workspace=await findChildByAppProperty(more.id,'lotkeysMoreVehicleId',v.id,FOLDER_MIME).catch(()=>null)||await findChildByName(more.id,String(v.name||buildVehicleProfileName(v)||v.id),FOLDER_MIME).catch(()=>null);if(workspace)await trashFile(workspace.id)}));}
     if(v?.id){await removeInventoryIndexEntry(v.id).catch(()=>{});clearVehicleSyncState(v.id);clearOwnerRequestDraft(v.id)}
   }
+  async function listingPhotoScope(){
+    const [email,user,store,root,tree,deleted]=await Promise.all([
+      setting('currentAccountEmail',''), setting('userName',''), setting('storeFolderId',''),
+      setting('personalProfileDriveFolderId',''), setting('driveStoreStructure',null), getListingDeleteTombstones()
+    ]);
+    return {email:email.toLowerCase(),user,store,root,tree,deleted};
+  }
+  async function existingListingPhotos(vehicle,expectedUser){
+    const scope=await listingPhotoScope();
+    if(!connected() || scope.user!==expectedUser)return null;
+    const fields='id,parents,mimeType,trashed,ownedByMe,appProperties,properties';
+    const find=window.LotKeysListingStorage.photoFolder;
+    const url=await find(vehicle,await DB.all('listings'),scope,{
+      get:id=>driveGet(id,fields),
+      children:id=>listFiles("'"+qEscape(id)+"' in parents and trashed = false",'files('+fields+')')
+    });
+    if(!url)return null;
+    const active=async()=>connected() && JSON.stringify(scope)===JSON.stringify(await listingPhotoScope()) &&
+      (await DB.all('listings')).some(l=>l.vehicleId===vehicle && l.ownerUserName===scope.user && !scope.deleted[l.id] && l.listingAssets?.length);
+    return await active()?{url,active}:null;
+  }
   async function syncListingAssets(l,s,vehicle,onProgress=()=>{}){
     const items=l.listingAssets||[];if(!items.length){onProgress({kind:'listingPhoto',folder:'Facebook Listing Photos',status:'complete',fileIndex:0,fileCount:0,percent:100,message:'No new Listing photos to upload'});return items;}
     onProgress({kind:'listingPhoto',folder:'Facebook Listing Photos',status:'processing',fileIndex:0,fileCount:items.length,percent:1,message:'Checking Listing photo folder'});
@@ -3188,14 +3211,35 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
       if(!item.blob)continue;
       uploadable.push(item);
     }
-    const totalBytes=Math.max(1,uploadable.reduce((sum,item)=>sum+Math.max(1,Number(item.blob?.size)||1),0));let completedBytes=0;
-    for(let i=0;i<uploadable.length;i++){
-      const item=uploadable[i],fileBytes=Math.max(1,Number(item.blob?.size)||1),fileName=safeName(item.name||`${item.id}.jpg`,'listing-photo.jpg'),report=(loaded=0,status='uploading')=>{const sent=completedBytes+Math.min(fileBytes,Math.max(0,Number(loaded)||0)),percent=Math.max(0,Math.min(100,Math.round(sent/totalBytes*100)));onProgress({kind:'listingPhoto',folder:'Facebook Listing Photos',status,fileName:item.name||fileName,fileIndex:i+1,fileCount:uploadable.length,percent,loadedBytes:sent,totalBytes,message:`Uploading Listing photo ${i+1} of ${uploadable.length}`})};
-      report(0);
-      const f=await resumableCreate(item.blob,{name:fileName,parents:[photos.id],appProperties:{lotkeysListingAssetId:item.id,lotkeysListingAssetKey:item.assetKey,lotkeysVehicleId:l.vehicleId||'manual',lotkeysAssetKind:'listingPhoto'}},loaded=>report(loaded),`listing:${l.id}:${item.id}`);
-      item.driveFileId=f.id;item.webViewLink=f.webViewLink||`https://drive.google.com/file/d/${f.id}/view`;
-      report(fileBytes,'complete');completedBytes+=fileBytes;
+    const totalBytes=Math.max(1,uploadable.reduce((n,a)=>n+a.blob.size,0));
+    const sent=uploadable.map(()=>0),network=globalThis.navigator?.connection;
+    const parallel=!network?.saveData && !['slow-2g','2g','3g'].includes(network?.effectiveType);
+    const unique=uploadable.every(a=>a.id) && new Set(uploadable.map(a=>a.id)).size===uploadable.length;
+    const limit=parallel && unique ? 2 : 1;
+    let cursor=0,error=null,highWater=0;
+    async function worker(){
+      while(!error && cursor<uploadable.length){
+        const i=cursor++,item=uploadable[i],fileName=safeName(item.name||item.id+'.jpg','listing-photo.jpg');
+        const report=loaded=>{
+          sent[i]=Math.min(item.blob.size,Math.max(0,Number(loaded)||0));
+          highWater=Math.max(highWater,sent.reduce((a,b)=>a+b,0));
+          onProgress({kind:'listingPhoto',folder:'Facebook Listing Photos',status:'uploading',fileName,
+            fileIndex:i+1,fileCount:uploadable.length,percent:Math.min(99,Math.round(highWater/totalBytes*100)),
+            loadedBytes:highWater,totalBytes,message:'Uploading Listing photo '+(i+1)+' of '+uploadable.length});
+        };
+        try{
+          report(0);
+          const f=await resumableCreate(item.blob,{name:fileName,parents:[photos.id],appProperties:{
+            lotkeysListingAssetId:item.id,lotkeysListingAssetKey:item.assetKey,
+            lotkeysVehicleId:l.vehicleId||'manual',lotkeysAssetKind:'listingPhoto'
+          }},report,'listing:'+l.id+':'+item.id);
+          item.driveFileId=f.id;item.webViewLink=f.webViewLink||'https://drive.google.com/file/d/'+f.id+'/view';
+          report(item.blob.size);
+        }catch(e){error=error||e}
+      }
     }
+    await Promise.all(Array.from({length:Math.min(limit,uploadable.length)},worker));
+    if(error)throw error;
     onProgress({kind:'listingPhoto',folder:'Facebook Listing Photos',status:'complete',fileIndex:uploadable.length,fileCount:uploadable.length,percent:100,loadedBytes:totalBytes,totalBytes,message:uploadable.length?'Listing photos uploaded':'Listing photos already synchronized'});
     l.listingAssets=items;return items;
   }
@@ -3396,7 +3440,7 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     const s=await setting('driveStoreStructure',null);if(s?.rootId)await readStoreAccess(s).catch(error=>console.warn('Store directory status refresh deferred',error));const mode=s?.rootWritable===false?'Viewer Inventory + writable personal workspace':'Administration';return {ok:true,level:'good',message:`Connected to ${root.name||'Store'} · ${mode} ✓`,identity,root};
   }
   async function getStatus(){ const c=await config();const s=await setting('driveStoreStructure',null);return {isHttps:isHttps(),configured:!!c.clientId,hasPickerConfig:!!(c.apiKey&&c.projectNumber),connected:connected(),storeFolderId:c.storeFolderId,storeFolderName:c.storeFolderName,structure:s}; }
-  return {nativeTransferReceipts:()=>Object.values(readLightweightRows(VEHICLE_SYNC_STATE_STORAGE)).map(row=>row.drive?.nativeTransfer).filter(Boolean),comparisonContext,getVhcBusinessName,saveVhcBusinessName,listVehicleDocuments,readVhcDriveReport,loadComparisonReport,saveComparisonReport,recoverAuthorizationAfter401,authorize,renewAuthorization,renewPairingAuthorization,apiClientRequest,disconnect,connected,ready,restoreSessionAuthorization,getGoogleIdentity,bootstrapPersonalAccount,chooseStoreFolder,useFolderUrl,choosePersonalAccountLocation,getPersonalAccountStatus,getPersonalProfileRestoreStatus,getDeveloperFilesStatus,ensureDeveloperFilesFolder,publishPlatformInfo,findPersonalAccountPhotoFile,recoverPersonalAccountFolder,deletePersonalDescriptionTemplateFile,ensureStoreStructure,ensureDirectoryTemplate,syncVehicle,syncVehicleState,deleteVehicle,syncListing,deleteListing,reconcileListingVehicleProfiles,syncStoreConfig,loadStoreConfig,readStoreAccess,refreshStoreDirectory,provisionStoreUser,listStoreJoinRequests,resolveStoreJoinRequest,repairStoreAccessModel,applyStoreRoleAccess,queueOwnedVehicleProfile,queueVehicleState,openExistingMoreMedia,listVideoMetadata,getVideoMetadata,refreshVehicleVideoMetadata,refreshInventoryFromDrive,quickRefreshInventoryFromDrive,refreshUserListingsFromDrive,quickRefreshUserListingsFromDrive,adminReadUserListings,hydrateVehicleAssets,getStatus,config,fetchFileBlob,loadPersonalProfile,syncPersonalProfile,syncPersonalPreferences,savePersonalPreferences,syncStoreProfileThumbnail,uploadPersonalCelebrationSound,selectPersonalCelebrationSound,syncStoreCelebrationSound,saveStoreRevealAudio,clearStoreRevealAudio,refreshStoreLogoCache,saveStoreLogo,removeStoreLogo,getStoreLogoDataUrl,uploadManagementUpdateAsset,deleteManagementUpdateAssets,deleteManagementUpdateAsset,saveVehicleContributionRequest,approveVehicleContribution,rejectVehicleContribution,removeVehicleContributionAsset,refreshManagementUpdates,findStoreByCode,connectByStoreCode,createNewStore,clearCurrentStoreSettings,suspendStoreWork,restoreStoreWork,rememberSavedStore,removeSavedStore,healthCheck,pauseActiveUploads,resumeStalledUploads};
+  return {nativeTransferReceipts:()=>Object.values(readLightweightRows(VEHICLE_SYNC_STATE_STORAGE)).map(row=>row.drive?.nativeTransfer).filter(Boolean),comparisonContext,getVhcBusinessName,saveVhcBusinessName,listVehicleDocuments,readVhcDriveReport,loadComparisonReport,saveComparisonReport,recoverAuthorizationAfter401,authorize,renewAuthorization,renewPairingAuthorization,apiClientRequest,disconnect,connected,ready,restoreSessionAuthorization,getGoogleIdentity,bootstrapPersonalAccount,chooseStoreFolder,useFolderUrl,choosePersonalAccountLocation,getPersonalAccountStatus,getPersonalProfileRestoreStatus,getDeveloperFilesStatus,ensureDeveloperFilesFolder,publishPlatformInfo,findPersonalAccountPhotoFile,recoverPersonalAccountFolder,deletePersonalDescriptionTemplateFile,ensureStoreStructure,ensureDirectoryTemplate,syncVehicle,syncVehicleState,deleteVehicle,syncListing,deleteListing,reconcileListingVehicleProfiles,syncStoreConfig,loadStoreConfig,readStoreAccess,refreshStoreDirectory,provisionStoreUser,listStoreJoinRequests,resolveStoreJoinRequest,repairStoreAccessModel,applyStoreRoleAccess,queueOwnedVehicleProfile,queueVehicleState,openExistingMoreMedia,existingListingPhotos,listVideoMetadata,getVideoMetadata,refreshVehicleVideoMetadata,refreshInventoryFromDrive,quickRefreshInventoryFromDrive,refreshUserListingsFromDrive,quickRefreshUserListingsFromDrive,adminReadUserListings,hydrateVehicleAssets,getStatus,config,fetchFileBlob,loadPersonalProfile,syncPersonalProfile,syncPersonalPreferences,savePersonalPreferences,syncStoreProfileThumbnail,uploadPersonalCelebrationSound,selectPersonalCelebrationSound,syncStoreCelebrationSound,saveStoreRevealAudio,clearStoreRevealAudio,refreshStoreLogoCache,saveStoreLogo,removeStoreLogo,getStoreLogoDataUrl,uploadManagementUpdateAsset,deleteManagementUpdateAssets,deleteManagementUpdateAsset,saveVehicleContributionRequest,approveVehicleContribution,rejectVehicleContribution,removeVehicleContributionAsset,refreshManagementUpdates,findStoreByCode,connectByStoreCode,createNewStore,clearCurrentStoreSettings,suspendStoreWork,restoreStoreWork,rememberSavedStore,removeSavedStore,healthCheck,pauseActiveUploads,resumeStalledUploads};
 })();
 </script>
 
@@ -4924,15 +4968,43 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
     const priceRequestSection=canReviewPrices&&openPriceRequests.length?`<div class="price-review-card"><div class="section-title" style="margin-top:0"><h2>💲 Price Correction Requests</h2><small>${openPriceRequests.length}</small></div>${openPriceRequests.map(r=>`<div class="price-review-row"><div><strong>${esc(r.reportedByUserName||'User')}</strong><div class="small muted">Website price found · ${money(r.detectedPrice)}</div></div><div class="actions"><button class="btn primary approve-price-request" data-request-id="${esc(r.id)}">Approve</button><button class="btn ghost reject-price-request" data-request-id="${esc(r.id)}">Reject</button></div></div>`).join('')}<div class="help">Approval re-checks the Original Listing Website before the Vehicle Profile price changes.</div></div>`:'';
     const actionButtons=[canUseListings?`<button class="btn primary vehicle-action-create" id="create-from">Create Listing</button>`:'',`<button class="btn vehicle-action-edit" id="edit-v">${canOfficialEdit?'Edit Vehicle':'Contribute / Suggest Update'}</button>`,isAdmin?`<button class="btn danger vehicle-action-delete" id="delete-v">Delete</button>`:(canMarkDeletion&&!myOpenReport?`<button class="btn danger" id="mark-delete-v">Mark for Deletion</button>`:'')].filter(Boolean).join('');
     const renderMasterPhotos=()=>{const wrap=$('#master-photo-area');if(!wrap)return;const photos=v.photos||[],state=v.mediaHydration,notice=state?.status==='error'?state.error:state?.status==='loading'?`Loading photos · ${state.loadedCount||0} of ${state.photoCount||photos.length}`:'';wrap.innerHTML=(notice?`<div class="help" role="status">${esc(notice)}</div>`:'')+(state?.status==='error'?'<button class="btn ghost" type="button" id="retry-vehicle-gallery">Retry gallery</button>':'')+(photos.length?`<section class="vehicle-photo-review-static" aria-label="Vehicle photos"><div class="vehicle-photo-review-title"><strong>📷 Review Vehicle Photos · ${photos.length}</strong><small>Photo 1 is the cover. Use Edit Vehicle to change the order.</small></div><div class="vehicle-photo-strip" id="master-photo-grid">${photos.map((p,i)=>`<div class="vehicle-photo-preview">${p.blob?`<img draggable="false" src="${blobUrl(p.blob)}" alt="Vehicle photo ${i+1}">`:'<div class="doc-face">📷</div>'}<span class="badge">${i===0?'Cover':i+1}</span></div>`).join('')}</div></section>`:'');const retry=$('#retry-vehicle-gallery');if(retry)retry.onclick=()=>{retry.disabled=true;vehicleHydrationJobs.get(id)?.finally(()=>queueVehicleHydration(id,{openToken,reviewOrigin,onUpdate:refreshGallery}));if(!vehicleHydrationJobs.has(id))queueVehicleHydration(id,{openToken,reviewOrigin,onUpdate:refreshGallery})};};
-    modalBody.innerHTML=`<div class="modal-head"><div><div class="eyebrow">VEHICLE PROFILE</div><h2>${esc(v.name)}</h2></div><button class="close">×</button></div>${pendingDealHeaderHtml(v)}<div id="master-photo-area"></div><div class="section-title"><h2>Videos</h2><small>${(v.videos||[]).length}</small></div><div id="master-video-area">${videoGalleryHtml(v.videos)}</div><div class="section-title"><h2>Attachments</h2><small>${(v.attachments||[]).length}</small></div><div id="master-attachment-area">${attachmentGalleryHtml(v.attachments)}</div><div class="hr"></div><div class="kv vehicle-profile-kv"><div>Stock #</div><strong>${esc(v.stock||'—')}</strong><div>VIN</div><span>${esc(v.vin||'—')}</span><div>Vehicle</div><span>${esc([v.year,v.make,v.model].filter(Boolean).join(' '))}</span><div>Price</div><span>${money(v.price)}</span><div>Odometer</div><span>${fmtOdo(v.odometer)} ${esc(v.odometerUnit||'KM')}</span><div>Drive sync</div><span class="${vehicleDriveSyncPresentation(v).className}">${vehicleDriveSyncPresentation(v).label}</span><div>Shared folder</div><span>${v.sharedFolderUrl?'Connected automatically':'Will be created automatically'}</span><div>Original listing</div><span class="vehicle-link-row">${v.originalListingUrl?`<button class="link-copy-mini link-label-always" id="copy-original-listing" type="button" title="Copy original listing link" aria-label="Copy original listing link"><span aria-hidden="true">📋</span><span class="link-action-text">Copy</span></button><a class="link-open-mini link-label-always" href="${esc(v.originalListingUrl)}" target="_blank" rel="noopener" title="View original listing" aria-label="View original listing"><span aria-hidden="true">🏷️</span><span class="link-action-text">View Link</span></a>`:'—'}</span><div>${carfaxBrandHtml()}</div><span class="vehicle-link-row carfax-profile-row">${carfaxFindingsHtml(v)}${v.carfaxUrl?`<button class="link-copy-mini link-icon-only" id="copy-carfax-link" type="button" title="Copy CARFAX link" aria-label="Copy CARFAX link"><span aria-hidden="true">📋</span><span class="link-action-text">Copy</span></button><a class="link-open-mini link-icon-only" href="${esc(v.carfaxUrl)}" target="_blank" rel="noopener" title="View CARFAX" aria-label="View CARFAX"><span aria-hidden="true">🏷️</span><span class="link-action-text">View Link</span></a>`:(carfaxFindingsHtml(v)?'':'—')}</span></div>${await vehicleCreatorStripHtml(v)}${priceRequestSection}${reportSection}${pendingDealReviewSection}${contributionReviewSection}<div class="share-actions">${moreShareHtml}${v.drive?.nativeFinalizationPending?`<button class="btn" disabled>Android is preparing the Vehicle Info Sheet</button>`:v.drive?.directoryPdfUrl?`<div class="directory-link-actions"><button class="btn primary directory-copy-btn" id="copy-directory-link">Copy Vehicle Info Sheet Link</button><button class="btn primary directory-open-btn" id="open-directory-link" type="button" title="Open Vehicle Info Sheet" aria-label="Open Vehicle Info Sheet">🏷️</button></div>`:`<button class="btn" disabled>Info Sheet is created after Inventory processing</button>`}${v.sharedFolderUrl?`<button class="btn profile-action" id="open-share">Open Shared Folder</button>`:''}${isAdmin||isCreator?`<button class="btn profile-action" id="sync-v"><span id="sync-v-label">${isAdmin?'↻ Sync Vehicle':'Submit Latest Changes'}</span><span class="profile-sync-spinner" id="sync-v-spinner" role="status" aria-label="Syncing vehicle" hidden></span></button>`:''}</div>${v.shareWarning?`<div class="notice warning" style="margin-top:8px">Shared folder exists, but public link sharing could not be enabled: ${esc(v.shareWarning)}</div>`:''}${nativeHandoffTimingHtml(v)}${v.syncError?`<div class="notice warning" style="margin-top:8px">Last sync error: ${esc(v.syncError)}</div>`:''}<div class="section-title"><h2>Vehicle profile description</h2></div><div class="card" style="box-shadow:none">${esc(v.description||'No description yet.').replace(/\n/g,'<br>')}</div><div class="actions vehicle-detail-actions">${actionButtons}</div>`;
+    modalBody.innerHTML=`<div class="modal-head"><div><div class="eyebrow">VEHICLE PROFILE</div><h2>${esc(v.name)}</h2></div><button class="close">×</button></div>${pendingDealHeaderHtml(v)}<div id="master-photo-area"></div><div class="section-title"><h2>Videos</h2><small>${(v.videos||[]).length}</small></div><div id="master-video-area">${videoGalleryHtml(v.videos)}</div><div class="section-title"><h2>Attachments</h2><small>${(v.attachments||[]).length}</small></div><div id="master-attachment-area">${attachmentGalleryHtml(v.attachments)}</div><div class="hr"></div><div class="kv vehicle-profile-kv"><div>Stock #</div><strong>${esc(v.stock||'—')}</strong><div>VIN</div><span>${esc(v.vin||'—')}</span><div>Vehicle</div><span>${esc([v.year,v.make,v.model].filter(Boolean).join(' '))}</span><div>Price</div><span>${money(v.price)}</span><div>Odometer</div><span>${fmtOdo(v.odometer)} ${esc(v.odometerUnit||'KM')}</span><div>Drive sync</div><span class="${vehicleDriveSyncPresentation(v).className}">${vehicleDriveSyncPresentation(v).label}</span><div>Shared folder</div><span>${v.sharedFolderUrl?'Connected automatically':'Will be created automatically'}</span><div>Original listing</div><span class="vehicle-link-row">${v.originalListingUrl?`<button class="link-copy-mini link-label-always" id="copy-original-listing" type="button" title="Copy original listing link" aria-label="Copy original listing link"><span aria-hidden="true">📋</span><span class="link-action-text">Copy</span></button><a class="link-open-mini link-label-always" href="${esc(v.originalListingUrl)}" target="_blank" rel="noopener" title="View original listing" aria-label="View original listing"><span aria-hidden="true">🏷️</span><span class="link-action-text">View Link</span></a>`:'—'}</span><div>${carfaxBrandHtml()}</div><span class="vehicle-link-row carfax-profile-row">${carfaxFindingsHtml(v)}${v.carfaxUrl?`<button class="link-copy-mini link-icon-only" id="copy-carfax-link" type="button" title="Copy CARFAX link" aria-label="Copy CARFAX link"><span aria-hidden="true">📋</span><span class="link-action-text">Copy</span></button><a class="link-open-mini link-icon-only" href="${esc(v.carfaxUrl)}" target="_blank" rel="noopener" title="View CARFAX" aria-label="View CARFAX"><span aria-hidden="true">🏷️</span><span class="link-action-text">View Link</span></a>`:(carfaxFindingsHtml(v)?'':'—')}</span></div>${await vehicleCreatorStripHtml(v)}${priceRequestSection}${reportSection}${pendingDealReviewSection}${contributionReviewSection}<div class="share-actions">${moreShareHtml}${v.drive?.nativeFinalizationPending?`<button class="btn" disabled>Android is preparing the Vehicle Info Sheet</button>`:v.drive?.directoryPdfUrl?`<div class="directory-link-actions"><button class="btn primary directory-copy-btn" id="copy-directory-link">Copy PDF Link</button><button class="btn primary directory-open-btn" id="open-directory-link" type="button" title="Preview HTML Directory" aria-label="Preview HTML Directory">🏷️</button></div>`:`<button class="btn" disabled>Info Sheet is created after Inventory processing</button>`}${v.sharedFolderUrl?`<button class="btn profile-action" id="open-share">Open Shared Folder</button>`:''}${isAdmin||isCreator?`<button class="btn profile-action" id="sync-v"><span id="sync-v-label">${isAdmin?'↻ Sync Vehicle':'Submit Latest Changes'}</span><span class="profile-sync-spinner" id="sync-v-spinner" role="status" aria-label="Syncing vehicle" hidden></span></button>`:''}</div>${v.shareWarning?`<div class="notice warning" style="margin-top:8px">Shared folder exists, but public link sharing could not be enabled: ${esc(v.shareWarning)}</div>`:''}${nativeHandoffTimingHtml(v)}${v.syncError?`<div class="notice warning" style="margin-top:8px">Last sync error: ${esc(v.syncError)}</div>`:''}<div class="section-title"><h2>Vehicle profile description</h2></div><div class="card" style="box-shadow:none">${esc(v.description||'No description yet.').replace(/\n/g,'<br>')}</div><div class="actions vehicle-detail-actions">${actionButtons}</div>`;
     const refreshGallery=row=>{if(!modal.open||modal.dataset.openToken!==openToken)return;v={...v,...row};renderMasterPhotos();$('#master-video-area').innerHTML=videoGalleryHtml(v.videos);$('#master-attachment-area').innerHTML=attachmentGalleryHtml(v.attachments)};
     renderMasterPhotos();hydrateStoreProfileThumbs(modalBody).catch(()=>{});
     modalBody.querySelector('.close').onclick=()=>{modal.dataset.openToken='';modal.close()};{const createBtn=$('#create-from');if(createBtn)createBtn.onclick=()=>{modal.dataset.openToken='';modal.close();showListingForm({vehicleId:id})};}{const editBtn=$('#edit-v');if(editBtn)editBtn.onclick=()=>{modal.dataset.openToken='';showVehicleForm(v,{contributionMode:!canOfficialEdit})}}
     const reviewOpenToken=openToken;
     const refreshVehicleReview=async()=>{const scrollTop=modal.scrollTop;await render();if(!modal.open||modal.dataset.openToken!==reviewOpenToken)return;await showVehicle(id,{reviewOrigin,skipHydration:true,restoreScrollTop:scrollTop})};
     document.querySelectorAll('.resolve-pending-deal').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{await resolvePendingDealRequest(v,btn.dataset.requestId,btn.dataset.status);toast(btn.dataset.status==='approved'?'Pending Deal request approved ✓':'Pending Deal request denied');await refreshVehicleReview()}catch(err){btn.disabled=false;alert(err.message||err)}});
-    if($('#copy-original-listing'))$('#copy-original-listing').onclick=e=>copyText(v.originalListingUrl,'Original listing link copied',e.currentTarget);if($('#copy-carfax-link'))$('#copy-carfax-link').onclick=e=>copyText(v.carfaxUrl,'CARFAX link copied',e.currentTarget);if($('#copy-directory-link'))$('#copy-directory-link').onclick=e=>copyText(v.drive?.directoryPdfUrl,'Vehicle Info Sheet link copied',e.currentTarget);if($('#open-directory-link'))$('#open-directory-link').onclick=()=>window.open(v.drive?.directoryPdfUrl,'_blank','noopener');if(v.sharedFolderUrl&&$('#open-share'))$('#open-share').onclick=()=>window.open(v.sharedFolderUrl,'_blank','noopener');
+    if($('#copy-original-listing'))$('#copy-original-listing').onclick=e=>copyText(v.originalListingUrl,'Original listing link copied',e.currentTarget);if($('#copy-carfax-link'))$('#copy-carfax-link').onclick=e=>copyText(v.carfaxUrl,'CARFAX link copied',e.currentTarget);if($('#copy-directory-link'))$('#copy-directory-link').onclick=e=>copyText(v.drive?.directoryPdfUrl,'Vehicle Info Sheet link copied',e.currentTarget);if(v.sharedFolderUrl&&$('#open-share'))$('#open-share').onclick=()=>window.open(v.sharedFolderUrl,'_blank','noopener');
+    if($('#open-directory-link'))$('#open-directory-link').onclick=async()=>{
+      const openPdf=()=>window.open(v.drive.directoryPdfUrl,'_blank','noopener,noreferrer');
+      if(!window.LotKeysDirectory)return openPdf();
+      try{
+        const settings=await DriveSync.config();
+        if(!modal.open || modal.dataset.openToken!==openToken || settings.userName!==currentUserName)return;
+        const info=window.LotKeysDirectory.project(v,viewer,settings);
+        window.LotKeysDirectory.preview(info,v.videos?.find(item=>item.blob instanceof Blob)?.blob,openPdf);
+      }catch{toast('Directory preview unavailable. Your saved Info Sheet is unchanged.')}
+    };
     const moreMediaBtn=$('#view-my-more-media');
+    if(canUseListings && moreMediaBtn && DriveSync.connected()){
+      const current=()=>moreMediaBtn.isConnected && modal.open && modal.dataset.openToken===openToken;
+      DriveSync.existingListingPhotos(v.id,currentUserName).then(result=>{
+        if(!result || !current())return;
+        const btn=document.createElement('button');
+        btn.type='button';btn.className='btn primary';btn.textContent='My Facebook Listing Photos';
+        btn.onclick=async()=>{
+          btn.disabled=true;
+          try{
+            if(!await result.active() || !await currentUserCan('useListings') || !current()){btn.remove();return}
+            window.open(result.url,'_blank','noopener,noreferrer');
+          }catch{toast('Reopen this vehicle to check your listing photos.')}
+          finally{btn.disabled=false}
+        };
+        moreMediaBtn.insertAdjacentElement('beforebegin',btn);
+      }).catch(()=>console.warn('Personal listing photos could not be verified.'));
+    }
+
     const setMoreMediaAvailability=result=>{
       if(!moreMediaBtn?.isConnected||modal.dataset.openToken!==openToken)return;
       const url=String(result?.available?result?.url||'':'');moreMediaBtn.dataset.moreUrl=url;moreMediaBtn.disabled=!url||!DriveSync.connected();
@@ -5681,6 +5753,8 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
 window.addEventListener('DOMContentLoaded',App.boot);
 
   </script>
+  <link rel="stylesheet" href="./lotkeys-directory.css">
+  <script src="./lotkeys-directory.js"></script>
   <script src="./lotkeys-listing-storage.js?v=095057"></script>
   <script src="./lotkeys-info.js?v=095057"></script>
   <script src="./lotkeys-messaging.js?v=095057"></script>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LotKeys • Directory studio</title><link rel="stylesheet" href="/lotkeys-directory.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f0;color:#152e31;font:16px/1.5 system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(270px,370px) minmax(0,1fr);max-width:1080px;gap:40px;margin:auto;padding:5vw 3vw}
+aside{align-self:start}aside h1{letter-spacing:-.035em;line-height:1.15}aside b{color:#14624e;letter-spacing:.1em;font-size:12px}
+aside label,aside button,aside a{display:block;padding:8px 0;font-weight:600}aside input{display:block;width:100%;border:1px solid #bbc9c2;border-radius:9px;background:white;padding:10px;font:inherit}
+aside button,aside a{background:#155641;color:white;width:100%;margin:10px auto;padding:12px;border-radius:9px;border:none;text-align:center;font-size:16px;cursor:pointer}
+aside details{margin:16px 0}aside button:disabled{opacity:.6}aside summary{cursor:pointer}#remove{background:#883b2c}
+#events p{background:#d4eadb;padding:10px;border-radius:8px}#status{color:#3d5556}
+@media(max-width:730px){main{grid-template-columns:minmax(0,1fr);gap:15px;padding:18px}}
+</style>
+<main><aside><b>LOTKEYS &nbsp; / &nbsp; LOCAL DEMO</b><h1>Share a walkaround</h1>
+<p>Example vehicle. Use sample media only. Links work on this computer for 30 minutes.</p>
+<label>Prepared by<input id="rep" value="Alex Morgan"></label>
+<label>Optional video<input type="file" accept="video/mp4,video/webm" id="video"></label>
+<details><summary>Owner template</summary>
+<label>Dealership<input id="store" value="Pine Ridge Motors"></label>
+<label>Header colour<input id="accent" type="color" style="height:46px" value="#14624e"></label>
+<label>Address<input id="address" value="100 Example Road, Alberta"></label>
+<label>Directions URL<input id="map" type="url" placeholder="https://…"></label>
+<label>Featured action<input id="label" value="View inventory"></label>
+<label>Action URL<input id="url" type="url" value="https://example.com/inventory"></label>
+</details>
+<button id="make">Create local link</button>
+<div id="status" role="status"></div>
+<div hidden id="result"><a id="visit" target="_blank" rel="noopener noreferrer">Open customer page ↗</a>
+<button id="copy">Copy local link</button>
+<div id="events" aria-live="polite"></div><button id="remove">Revoke link</button></div>
+</aside><div><article></article></div></main>
+<script src="/lotkeys-directory.js"></script><script src="/studio.js"></script></html>
