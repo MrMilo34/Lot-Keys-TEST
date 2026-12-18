@@ -48,6 +48,9 @@
 .lk-page .lk-switch{padding:0;justify-content:space-between}.lk-page .lk-switch .lk-thumbs button{flex-shrink:0;font-size:14px}
 .lk-page .lk-switch>button{font-size:24px;padding:3px 12px}
 
+.lk-page .lk-files-label{font:650 13px/1.5 system-ui;color:#45615d;margin:19px 0 6px}
+.lk-page .lk-files{display:flex;flex-wrap:wrap;gap:6px}
+.lk-page .lk-files :is(a,button){flex:1 0 auto;text-align:center;min-height:44px;display:grid;place-items:center;background:#f2f8f6;border:1px solid #cadfd8;border-radius:10px;color:#164f46;font:650 14px system-ui;padding:4px 8px;text-decoration:none;cursor:pointer;box-sizing:border-box}
 .lk-staff-row{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;width:100%}
 .lk-staff-row #directory-fb-option{display:flex;flex:0 0 74px;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2;font:600 12px/1.2 system-ui;color:#164a40;background:#e3f3eb;border-radius:9px;padding:4px}
 .lk-staff-row #directory-fb-option[hidden],.lk-demo [hidden]{display:none!important}

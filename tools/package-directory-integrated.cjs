@@ -46,9 +46,10 @@ const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta nam
   '</style></head>'+shell+assets+js+'</body></html>';
 if(/apps\.googleusercontent\.com|AIza[\w-]{30}|BEGIN PRIVATE|<script[^>]+src=/i.test(page))throw Error('Unexpected configuration');
 const output=page.replaceAll('./assets/lotkeys-default-logo.png','data:image/png;base64,'+fs.readFileSync('assets/lotkeys-default-logo.png').toString('base64'));
-if(!pilot)return output;
+if(!pilot)return output.replaceAll('.57 DIR.3','.57 DIR.7')
+  .replace('Hosting, folders and sync are offline.','Try View customer page and the sample folders. No links are sent.');
 return output.replace("connect-src 'none'","connect-src 'self'")
-  .replaceAll('.57 DIR.3','.57 DIR.5')
+  .replaceAll('.57 DIR.3','.57 DIR.7')
   .replace('Hosting, folders and sync are offline.','Temporary pilot links only. Folders and sync are offline.')
   .replaceAll('Private preview only · hosting unavailable. No link will be copied.', 'Synthetic pilot · temporary link · expires in 30 minutes.')
   .replace('Private test · only verified shareable listing photos qualify. No live link.', 'Synthetic pilot · includes verified listing photos.');

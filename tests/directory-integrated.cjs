@@ -23,7 +23,8 @@ const {pathToFileURL}=require('node:url');
       await press(tag?'#open-directory-link':'#copy-directory-link');
       await p.waitForSelector('.lk-view');
       assert.match(await p.locator('.lk-dialog>small').innerText(),tag?/Private preview/:/No link copied/);
-      assert.equal(await p.locator('.lk-dialog .lk-pdf').count(),1);
+      assert.equal(await p.locator('.lk-dialog .lk-pdf').count(),0);
+      assert.equal(await p.getByText('Open PDF',{exact:true}).count(),0);
       await press('.lk-view');
       await p.waitForSelector('.lk-customer video[src]');
       assert.equal(await page.locator('.lk-by').innerText(),'Prepared by '+sender);
@@ -34,6 +35,17 @@ const {pathToFileURL}=require('node:url');
       assert.equal(await page.locator('.lk-report img').count(),lake?0:3);
       assert.equal(await page.locator('.lk-address').count(),lake?0:1);
       assert.equal(await page.locator('.lk-switch .lk-thumbs button').count(),lake?0:2);
+      assert.equal(await page.locator('.lk-files button').count(),lake?0:3);
+      if(!lake)for(const [label,selector,n] of [['Photos','img[src]',2],['Videos','video[src]',1],['Documents','h3',1]]){
+        await page.locator('.lk-files').getByText(label,{exact:true}).tap();
+        const folder=p.locator('.lk-sample-files');
+        await folder.locator(selector).nth(n-1).waitFor();
+        assert.equal(await folder.locator(selector).count(),n);
+        assert.match(await folder.innerText(),/View only/);
+        assert.deepEqual(await folder.locator('button').allTextContents(),['Close']);
+        await folder.locator('button').tap();
+        await folder.waitFor({state:'detached'});
+      }
       if(lake)assert.match(await page.innerText(),/Store address unavailable/);
       else{
         assert.equal(await page.locator('.lk-report').textContent(),'');
@@ -79,7 +91,7 @@ const {pathToFileURL}=require('node:url');
       if(sender==='sam')assert.notEqual(signature,alex);
       assert.equal(await listing.count(),0);assert.equal(await p.isVisible('#directory-fb-option'),false);
     }
-    console.log('PASS Inventory, profile, FB off/on, distinct sender media, same stock across stores, customer dialog, video, gallery, PDF/tag controls, no clipboard writes or external requests');
+    console.log('PASS Inventory, profile, FB off/on, distinct sender media, same stock across stores, customer dialog, video, gallery, HTML-only handout and tag controls, no clipboard writes or external requests');
     assert.deepEqual(errors,[]);assert.deepEqual(urls,[]);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e.message.slice(0,310));process.exitCode=1});

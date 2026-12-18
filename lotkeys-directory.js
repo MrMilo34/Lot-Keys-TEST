@@ -220,7 +220,7 @@
     return {pause,show,resume:()=>show(index)};
   }
   function simpleDevice(width){return width<650?'small screen':width<1050?'medium screen':'large screen'}
-  function render(el,info,videoUrl='',notify=null,items=[]){
+  function render(el,info,videoUrl='',notify=null,items=[],folders={}){
     el.replaceChildren();el.className='lk-page';
     el.style.setProperty('--lk-ink',info.accent);
     function add(tag,txt,parent=el,cls=''){
@@ -364,6 +364,24 @@
         if(info.badges.includes('No accidents reported'))art('No accidents reported','history','./assets/carfax-no-reported-accidents.png');
       }
     }
+    // Only token-scoped routes from the guest adapter, or local fixture callbacks.
+    const files=document.createElement('div');
+    files.className='lk-files';
+    for(const [key,label] of [['photos','Photos'],['videos','Videos'],['documents','Documents']]){
+      const action=folders[key];
+      if(typeof action==='function'){
+        const b=add('button',label,files);
+        b.type='button';b.onclick=()=>{el.querySelector('video')?.pause();action()};
+      }else if(typeof action==='string' && /^\/d\/[\w-]{22}$/.test(location.pathname) &&
+               action===location.pathname+'/files/'+key){
+        const a=add('a',label,files);
+        a.href=action;a.target='_blank';a.rel='noopener noreferrer';
+      }
+    }
+    if(files.childElementCount){
+      add('h2','Vehicle files · View only',main,'lk-files-label');
+      main.append(files);
+    }
     const footer=add('footer','',main);
     if(info.address){
       add('p',info.address,footer,'lk-address');
@@ -454,7 +472,7 @@
         stop=render(dialog.querySelector('article'),info);return;
       }
       if(!dialog.open)return;
-      stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos);
+      stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos,media.folders);
       const service=copy && issuer?issuer(dialog,status):null;
       status.textContent=copy?await copyDirectory(service,{vehicle,includeFacebook}):'Private preview only. No customer link or alerts.';
       const view=document.createElement('button');

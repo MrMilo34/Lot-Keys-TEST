@@ -3325,7 +3325,7 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     const id=String(vehicle.id||''),d=vehicle.drive||{},profiles=[],extras=[];
     const result={profiles,extras,facebook:[],scope:{vehicle:id,store:scope.store,sender:scope.sub}};
     if(!id || !d.profileFolderId || !s.inventoryId || vehicle.storeFolderId && vehicle.storeFolderId!==scope.store)return result;
-    const fields='id,name,mimeType,parents,trashed,appProperties,properties,md5Checksum,ownedByMe,permissions(type,role,deleted)';
+    const fields='id,name,mimeType,parents,trashed,appProperties,properties,md5Checksum,ownedByMe,permissions(type,role,deleted,expirationTime,allowFileDiscovery)';
     const children=parent=>listFiles("'"+qEscape(parent)+"' in parents and trashed = false",'files('+fields+')');
     const parentOk=(f,p)=>f?.trashed===false && f.parents?.includes(p);
     const props=f=>({...f.properties,...f.appProperties});
@@ -3344,7 +3344,9 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
          [f.properties,f.appProperties].some(p=>p && ((p.lotkeysVehicleId && p.lotkeysVehicleId!==id) ||
            (p.lotkeysStoreId && p.lotkeysStoreId!==scope.store) || (p.lotkeysContributionUser && p.lotkeysContributionUser!==sender))) ||
          props(f).lotkeysAssetKind!==(source==='facebook'?'listingPhoto':kind) ||
-         !f.permissions?.some(p=>!p.deleted && p.type==='anyone' && p.role==='reader'))return false;
+         !f.permissions?.some(p=>!p.deleted && p.type==='anyone' && p.role==='reader') ||
+         f.permissions.some(p=>!p.deleted && p.type==='anyone' &&
+           (p.role!=='reader' || p.expirationTime || p.allowFileDiscovery===true)))return false;
       if(kind==='video'?!/^video\/(mp4|webm|quicktime)$/i.test(f.mimeType):!/^image\/(jpeg|png|webp|avif|gif)$/i.test(f.mimeType))return false;
       if(source==='more')return f.ownedByMe===true && props(f).lotkeysContributionUser===sender;
       if(source==='facebook')return f.ownedByMe===true && !props(f).lotkeysContributionUser;
@@ -3411,7 +3413,7 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
       return matching.length===1 && account.status==='active' && (Number(account.adminLevel)>0 || account.permissions?.useListings!==false);
     };
     if(!await allowed())return null;
-    const fields='id,parents,mimeType,trashed,ownedByMe,appProperties,properties,md5Checksum,permissions(type,role,deleted)';
+    const fields='id,parents,mimeType,trashed,ownedByMe,appProperties,properties,md5Checksum,permissions(type,role,deleted,expirationTime,allowFileDiscovery)';
     const find=window.LotKeysListingStorage.photoGroup;
     const group=await find(vehicle,await DB.all('listings'),scope,{
       get:id=>driveGet(id,fields),
@@ -5210,16 +5212,14 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
     if($('#copy-original-listing'))$('#copy-original-listing').onclick=e=>copyText(v.originalListingUrl,'Original listing link copied',e.currentTarget);if($('#copy-carfax-link'))$('#copy-carfax-link').onclick=e=>copyText(v.carfaxUrl,'CARFAX link copied',e.currentTarget);if(v.sharedFolderUrl&&$('#open-share'))$('#open-share').onclick=()=>window.open(v.sharedFolderUrl,'_blank','noopener');
     if($('#open-directory-link'))$('#open-directory-link').onclick=async(copyEvent)=>{
       const copy=copyEvent?.currentTarget?.id==='copy-directory-link';
-      const openPdf=v.drive?.directoryPdfUrl?()=>window.open(v.drive.directoryPdfUrl,'_blank','noopener,noreferrer'):null;
-      if(!window.LotKeysDirectory)return copy || !openPdf?toast('Directory unavailable. Nothing copied.'):openPdf();
+      if(!window.LotKeysDirectory)return toast('Directory unavailable. Nothing copied.');
       try{
         const option=$('#directory-fb-option');
         const include=option?.hidden===false && $('#directory-fb')?.checked===true && await currentUserCan('useListings');
         const result=await DriveSync.prepareDirectory(v,directoryScope,include);
         if(!modal.open || modal.dataset.openToken!==openToken)return;
-        window.LotKeysDirectory.preview(result.info,null,openPdf,()=>result,include,copy,
-          e=>copyText(v.drive.directoryPdfUrl,'PDF link copied',e.currentTarget),v.id);
-      }catch{toast('Directory preview unavailable. Your saved Info Sheet is unchanged.')}
+        window.LotKeysDirectory.preview(result.info,null,null,()=>result,include,copy,null,v.id);
+      }catch{toast('Directory preview unavailable. Nothing copied.')}
     };
     if($('#copy-directory-link'))$('#copy-directory-link').onclick=$('#open-directory-link').onclick;
     const moreMediaBtn=$('#view-my-more-media');

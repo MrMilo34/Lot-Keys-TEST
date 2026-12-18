@@ -122,12 +122,19 @@ async function start({port=0,origin='',now=Date.now,drive=null,tls=null}={}){
       if(!get)return gone();
       if(path==='/viewer.js')return send(200,shell.js,'text/javascript');
       if(path==='/page.css')return send(200,shell.css,'text/css');
-      const m=/^\/d\/([\w-]{22})(?:\/(details|status|[pve]\/[0-9]))?$/.exec(path);
+      const m=/^\/d\/([\w-]{22})(?:\/(details|status|files\/(?:photos|videos|documents)|[pve]\/[0-9]))?$/.exec(path);
       const entry=m && shares.get(m[1]);
       if(!entry || entry.until<=now())return gone();
       if(!m[2])return send(200,shell.html);
       if(m[2]==='status')return send(204);
       if(m[2]==='details')return json(200,{...entry.details,remaining:entry.until-now()});
+      if(m[2].startsWith('files/')){
+        const check=entry.folders?.[m[2].slice(6)];
+        const id=check && await check();
+        if(!id || shares.get(m[1])!==entry || entry.until<=now())return gone();
+        res.setHeader('Location','https://drive.google.com/drive/folders/'+id);
+        return send(302);
+      }
       if(m[2][0]==='e'){
         const ref=entry.refs?.[Number(m[2][2])];
         const file=ref && await ref();

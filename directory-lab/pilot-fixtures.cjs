@@ -41,7 +41,7 @@ function resolveFixture(drive=null){
     'const scope=await comparisonContext();',
     'if(include && !await existingListingPhotos(v.id,data.user.userName))throw Error();',
     'const result=await prepareDirectory(v,scope,include);',
-    'return {result,scope};})()'].join('\n');
+    'return {result,scope,destinations:v.drive};})()'].join('\n');
   const script=new vm.Script(code);
   return async(account,assets,vehicle,include)=>{
     const rows=new WeakMap();
@@ -49,7 +49,7 @@ function resolveFixture(drive=null){
       for(const row of [...media.profiles,...media.extras])if(row.kind==='video')rows.set(row.load,row);
       return directory.snapshot(session,v,store,media,...rest);
     }}:directory;
-    const {scope,result}=await script.runInNewContext({window:{LotKeysDirectory:scoped,LotKeysListingStorage:storage},
+    const {scope,result,destinations}=await script.runInNewContext({window:{LotKeysDirectory:scoped,LotKeysListingStorage:storage},
       bindSample:drive?.bindSample,account,vehicle,include,clips:assets.clips,Blob,atob,sample:async i=>new Blob([Buffer.from(assets.photos[i],'base64')],{type:'image/png'})});
     // This pilot has no real dealership listing or CARFAX destination.
     const info={...result.info,links:[],report:'',badges:[]};
@@ -66,8 +66,13 @@ function resolveFixture(drive=null){
         const ref=require('./pilot-drive.cjs').reference(drive.lookup,scope,vehicle,rows.get(item.load),item.more);
         if(ref && await ref())refs.push(ref);
       }
-      return {store:scope.store,subject:scope.sub,vehicle,p,v:[],refs,
-        details:{info,photos:result.photos.map(item=>item.more),videos:refs.length,drive:true}};
+      const folders={};
+      for(const kind of ['photos','videos','documents']){
+        const check=require('./pilot-drive.cjs').folderReference(drive.lookupFolder,scope,vehicle,destinations,kind);
+        if(check && await check())folders[kind]=check;
+      }
+      return {store:scope.store,subject:scope.sub,vehicle,p,v:[],refs,folders,
+        details:{info,photos:result.photos.map(item=>item.more),videos:refs.length,drive:true,folders:Object.keys(folders)}};
     }
     const v=await Promise.all(result.videos.map(load));
     if(!p.length||!v.length)throw Error();

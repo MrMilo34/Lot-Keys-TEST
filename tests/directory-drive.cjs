@@ -14,10 +14,18 @@ function fixture(){
       approved:true,signedOutVerified:true,public:true,trashed:false,mimeType:'video/webm',
       permissions:[{type:'anyone',role:'reader'}]});
   }
-  return {records,lookup:async bound=>records.get(bound.id),
+  const {destinations,inventory}=require('./directory-folders.fixture.cjs');
+  const folders=Object.fromEntries(['photos','videos','documents'].map(k=>[k,inventory(k)]));
+  return {records,folders,lookupFolder:async bound=>folders[bound.kind],lookup:async bound=>records.get(bound.id),
     bindSample(data){
       if(data.settings.storeFolderId!=='pine')return;
-      const v=data.vehicles[0];v.videos[0].driveFileId=ids.walk;
+      const v=data.vehicles[0];
+      for(const file of data.files){
+        const ids={shared:destinations.sharedFolderId,photos:destinations.photosFolderId,videos:destinations.videosFolderId};
+        file.id=ids[file.id]||file.id;file.parents=file.parents.map(id=>ids[id]||id);
+      }
+      Object.assign(v.drive,destinations);
+      v.videos[0].driveFileId=ids.walk;
       for(const file of data.files){
         if(file.id==='walk')file.id=ids.walk;
         if(file.id==='second-alex')file.id=ids.extra;
@@ -56,7 +64,7 @@ function localTls(){
   }
   try{
     const chrome=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']});browsers.push(chrome);
-    if(process.env.LK_WEBKIT==='1')browsers.push(await webkit.launch());
+    if(process.env.LK_WEBKIT==='1')browsers.push(await webkit.launch({executablePath:process.env.LK_WEBKIT_PATH||undefined}));
     const {page:s}=await open(chrome,true);
     await s.goto(origin+'/staff/');await s.fill('input[name=code]',invites.alex);await s.click('button');
     await s.fill('#inventory-page-search','DEMO-12');await s.tap('.open-vehicle');await s.waitForSelector('#directory-fb-option');
@@ -69,12 +77,12 @@ function localTls(){
       return url;
     }
     const url=await copy();
-    // The integrated profile preview retains the per-vehicle links and separate PDF.
+    // The integrated profile preview retains the per-vehicle links without the former PDF.
     const preview=s.locator('.lk-dialog');
     assert.equal(await preview.locator('article nav a').nth(0).getAttribute('href'),'https://example.invalid/pine/DEMO-12');
     assert.equal(await preview.locator('article nav a.lk-report').getAttribute('href'),'https://example.invalid/pine/history');
     assert.match(await preview.locator('footer a').getAttribute('href'),/maps\/dir\/.*destination=/);
-    assert.equal(await preview.getByRole('button',{name:'Open PDF',exact:true}).count(),1);
+    assert.equal(await preview.getByRole('button',{name:'Open PDF',exact:true}).count(),0);
     async function show(browser,link){
       const guest=await open(browser);const {page:p,ctx}=guest;
       assert.equal((await ctx.cookies()).length,0);
@@ -103,6 +111,20 @@ function localTls(){
         assert.ok(p.url()===url);assert.equal(ctx.pages().length,1);
       }
       await play(ids.walk);
+      assert.deepEqual(await p.locator('.lk-files a').allTextContents(),['Photos','Videos','Documents']);
+      for(const kind of ['photos','videos','documents']){
+        const endpoint=url+'/files/'+kind;
+        const a=p.locator('.lk-files a[href$="/'+kind+'"]');
+        assert.equal(await a.evaluate(el=>el.href),endpoint);
+        const resolve=()=>ctx.request.get(endpoint,{maxRedirects:0});
+        const r=await resolve();
+        assert.equal(r.status(),302);
+        const folder=drive.folders[kind].folder;
+        assert.equal(r.headers().location,'https://drive.google.com/drive/folders/'+folder.id);
+        folder.approved=false;
+        assert.equal((await resolve()).status(),404);
+        folder.approved=true;
+      }
       if(process.env.LK_SHOTS)await p.screenshot({path:process.env.LK_SHOTS+'/dir6-'+browser.browserType().name()+'.png'});
       await p.tap('[aria-label="Next video"]');await play(ids.extra);
       await p.tap('.lk-photos');assert.equal(await p.locator('iframe').count(),0);
@@ -125,6 +147,7 @@ function localTls(){
     await s.getByRole('button',{name:'Revoke link',exact:true}).tap();
     await s.getByText('Link revoked.',{exact:true}).waitFor();
     assert.equal((await denied.ctx.request.get(withFB+'/e/1')).status(),404);
+    assert.equal((await denied.ctx.request.get(withFB+'/files/photos',{maxRedirects:0})).status(),404);
     await denied.ctx.close();
     drive.records.get(ids.walk).approved=true;
     const {page:sam}=await open(chrome,true);
@@ -134,7 +157,7 @@ function localTls(){
     await sam.tap('#copy-directory-link');await sam.waitForSelector('.lk-dialog .lk-view');
     const samUrl=await sam.evaluate(()=>navigator.clipboard.readText());
     const samDetails=await (await sam.request.get(samUrl+'/details')).json();
-    assert.equal(samDetails.info.rep,'Sam Lee');assert.equal(samDetails.videos,0);
+    assert.equal(samDetails.info.rep,'Sam Lee');assert.equal(samDetails.videos,0);assert.deepEqual(samDetails.folders,[]);
     await sam.context().close();
     await s.bringToFront();
     drive.records.clear();

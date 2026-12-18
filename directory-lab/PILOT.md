@@ -1,5 +1,25 @@
 # LotKeys Directory • Private pilot and promotion record
 
+## DIR.7 • HTML Directory and customer files
+
+Private candidate based on DIR.6 record `dafca7593c9cc7f76be0e96d21da36e09928adfb`. [Draft #33](https://github.com/MrMilo34/Lot-Keys-TEST/pull/33) on TEST .57 `96801cf9f2620e318040099a759d7ad8e6bf628b`. No release or change to main, production, Android, Drive access or processor deployments. This supersedes DIR.6's proposed PDF-first acceptance flow.
+
+The customer starts with the HTML Vehicle Directory. Inventory → DEMO-12 → Copy Vehicle Directory Link → View customer page. The tag previews the same Directory. Neither action opens, copies or falls back to the Vehicle Information Sheet. Existing files are untouched. Legacy PDF generation still supports the upload, native receipt and archive formats. Retiring that background job needs a compatible change to those formats. Inspection PDF documents remain a distinct type of customer file.
+
+The private Galaxy file (SHA-256 `e7855d83cd56333dcd37f92c2025c8c318c6282f23530e1a44b47f67065016da`) was built using the hash-checked private artwork input. Pine Ridge shows **Vehicle files · View only** with three synthetic folders. Only vehicle profile photos and video appear there. The document is illustrative. The individual sender’s extras and optional Facebook photos stay in the main gallery. Lakeview omits the folder row. External actions, clipboard and publishing are offline in the file. No real media or folder IDs were added to source.
+
+### Access and limits
+
+- In the private HTTPS pilot, an injected trusted server lookup supplies a complete current inventory with independently verified Store, vehicle, sender, parent, item revisions, customer approvals and signed-out access. No live adapter is installed. The individual photos, videos and documents routes recheck the corresponding folder and every child on each open. Empty, incomplete, mixed, changed, private, staff, personal, shortcut and conflicting-permission cases fail closed. Only approved image, video and inspection PDF types qualify. Generic links to the Shared parent are never offered.
+- Existing sync code can grant anyone-reader on the entire Shared parent. The browser consults publicShareEnabled and a cached publicShareReady flag. The processor calls lkSetAnyoneReader_ on the parent. Neither is evidence that the three folders are safe. No sharing changes in this iteration. Before live use, verify customer-only destinations, inheritance and future uploads. A hidden button cannot protect something already public. Existing editors retain their own roles. Anyone with a Drive link can forward it. A LotKeys revocation blocks new resolutions but cannot retract a revealed Drive link.
+- The real signed-out inline playback result from DIR.6 remains unverified. The owner reports the sharing adjustment appears to help. A Drive page loading is insufficient to demonstrate inline playback or seeking.
+
+### Verification
+
+573 Node tests passed and changed scripts passed syntax checks. The offline integrated Chromium check exercised Inventory, both profile actions, the three folder views, sender separation, identical stock across Stores, FB off/on, gallery and playback without external requests. The local HTTP pilot verified real browser clipboard, a fresh guest, range playback, forwarding, expiry and revocation. In loopback HTTPS, mobile-size Chromium 149 and WebKit 26.5 played the intercepted synthetic clips. The three folder links returned the expected redirects without following them to Google. Changed approval, mismatched sender and revocation blocked access. No real Drive metadata, customer device, cellular network or hosted link was exercised.
+
+Reproduce with the DIR.6 commands below and the matching private artwork input for `node tools/package-directory-integrated.cjs INPUT OUTPUT`, then `CHROMIUM=/path/to/chromium node tests/directory-integrated.cjs OUTPUT`. For a headless-only WebKit runtime set LK_WEBKIT_PATH to its Playwright launcher. Next acceptance test requires an isolated HTTPS guest URL and a verified customer-only sample set. Open from a signed-out phone, play and seek inline, inspect each customer folder and file without login, confirm no edit or delete, and retest revocation. Keep dealership data out of the pilot.
+
 ## DIR.6 follow-up • Signed-out Drive check
 
 **Result: playback unverified.** Tested [DIR.6 source deb750ed1080fe05a339028d27d6929e4d64ffcf](https://github.com/MrMilo34/Lot-Keys-TEST/commit/deb750ed1080fe05a339028d27d6929e4d64ffcf), tree `511ff789d9838da58e7ba1bbce6ed8537411483d`. No app or access changes. This follow-up supersedes the earlier need for a sample. The tester already supplied a specific file. No other Drive item was opened.

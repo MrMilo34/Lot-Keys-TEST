@@ -79,9 +79,51 @@ async function fixture(account){
 }
 // Supply approved synthetic history only for the Pine sample, never to the app.
 const originalSnapshot=LotKeysDirectory.snapshot;
-LotKeysDirectory.snapshot=(auth,vehicle,store,media,include)=>originalSnapshot(auth,vehicle,store,media,include,
-  auth.store==='pine'?{status:'approved',vehicleId:vehicle.id,reportUrl:vehicle.carfaxUrl,conflict:false,
-    oneOwner:true,noAccidentsReported:true}:null);
+// Offline Galaxy preview only. A customer folder contains profile files only.
+// Sender media and Facebook opt-in remain in the personalized gallery.
+function sampleFolder(label,items){
+  const dialog=document.createElement('dialog');
+  dialog.className='lk-sample-files';
+  dialog.setAttribute('aria-label',label);
+  dialog.style.cssText='color:#173b36;background:#fff;border:0;border-radius:17px;padding:18px;width:min(86vw,520px);max-height:80dvh;overflow:auto;box-sizing:border-box';
+  const urls=[];
+  const add=(tag,value='')=>{
+    const el=document.createElement(tag);el.textContent=value;dialog.append(el);return el;
+  };
+  const close=add('button','Close');
+  close.style.cssText='float:right;padding:10px 14px;border:0;color:white;background:#164f46;border-radius:10px';
+  close.onclick=()=>dialog.close();
+  add('strong',label).style.cssText='font:700 21px/40px system-ui';
+  add('p','DEMO-12 · View only · Sample files').style.cssText='color:#536d69;font:14px system-ui';
+  if(label==='Documents'){
+    add('h3','Sample inspection summary');
+    add('p','2024 Honda CR-V Sport');
+    add('p','This example shows where an approved inspection document opens. It contains no real inspection results.');
+  }
+  dialog.onclose=()=>{for(const url of urls)URL.revokeObjectURL(url);dialog.remove()};
+  document.body.append(dialog);dialog.showModal();
+  for(const item of items){
+    const el=add(label==='Photos'?'img':'video');
+    el.style.cssText='width:100%;border-radius:10px;margin:6px 0';
+    if(label==='Photos')el.alt='Vehicle photo '+(items.indexOf(item)+1);
+    else{el.controls=true;el.playsInline=true}
+    item.load().then(blob=>{
+      if(!dialog.open)return;
+      const url=URL.createObjectURL(blob);urls.push(url);el.src=url;
+    }).catch(()=>{if(dialog.open){el.remove();add('p','File unavailable.')}});
+  }
+}
+LotKeysDirectory.snapshot=(auth,vehicle,store,media,include)=>{
+  const page=originalSnapshot(auth,vehicle,store,media,include,
+    auth.store==='pine'?{status:'approved',vehicleId:vehicle.id,reportUrl:vehicle.carfaxUrl,conflict:false,
+      oneOwner:true,noAccidentsReported:true}:null);
+  if(typeof pilot==='undefined' && auth.store==='pine'){
+    const profile=LotKeysDirectory.compose({scope:media.scope,profiles:media.profiles});
+    page.folders={photos:()=>sampleFolder('Photos',profile.photos),
+      videos:()=>sampleFolder('Videos',profile.videos),documents:()=>sampleFolder('Documents',[])};
+  }
+  return page;
+};
 function offline(){
   const root=document.querySelector('dialog.lk-customer[open],dialog.lk-dialog[open]')|| (modal.open?modal:document.body);
   const item=document.createElement('div');item.setAttribute('role','status');
@@ -93,7 +135,7 @@ window.open=offline;
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a,[role=button],input,select,label');
   if(!target)return;
-  if(!target.closest('a') && target.closest('.open-vehicle,#account,#inventory-page-search,#inventory-sort,.filter-check,#modal .close,#copy-directory-link,#open-directory-link,#directory-fb-option,#view-my-more-media,.lk-gallery,.lk-customer,.lk-dialog button:not(.lk-pdf),#issued-links button'))return;
+  if(!target.closest('a') && target.closest('.open-vehicle,#account,#inventory-page-search,#inventory-sort,.filter-check,#modal .close,#copy-directory-link,#open-directory-link,#directory-fb-option,#view-my-more-media,.lk-gallery,.lk-customer,.lk-sample-files,.lk-dialog button:not(.lk-pdf),#issued-links button'))return;
   if(target.textContent.trim()==='Open Vehicle Listing Photos'||target.id==='open-share')return;
   e.preventDefault();e.stopImmediatePropagation();offline();
 },true);

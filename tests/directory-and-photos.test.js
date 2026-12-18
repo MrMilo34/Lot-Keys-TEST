@@ -149,6 +149,8 @@ test('Drive gallery resolver reads verified photos only, rechecks permissions be
     folder('photos','shared',{lotkeysVehiclePhotos:'v'}),photo('main','photos',{appProperties:{lotkeysVehicleId:'v',lotkeysAssetKind:'photo'}}),
     folder('specific','self',{lotkeysMoreVehicleId:'v'}),folder('media','specific',{lotkeysRole:'moreClientMedia'}),
     folder('personal','media',{lotkeysRole:'morePhotos'}),photo('more','personal'),photo('notmine','personal',{ownedByMe:false}),
+    photo('conflict','personal',{permissions:[{type:'anyone',role:'reader'},{type:'anyone',role:'writer'}]}),
+    photo('expired','personal',{permissions:[{type:'anyone',role:'reader',expirationTime:'2020-01-01'}]}),
     photo('private','personal',{permissions:[]}),photo('unknown','personal',{appProperties:{}})];
   const loaded=[];
   const api={connected:()=>true,comparisonContext:async()=>({...scope}),FOLDER_MIME:'folder',
@@ -179,7 +181,7 @@ test('Directory configuration verifies the live level 2 registry with account an
   access.storeFolderId='s';await assert.rejects(api.directoryOwner(s,{...scope,epoch:1}),/Level 2/);
 });
 
-test('tag and Copy use the authenticated sender and preserve PDF access',async()=>{
+test('tag and Copy use the authenticated sender without offering the old sheet',async()=>{
   const scope={store:'dealer',account:'rep@example.org',sub:'subject',epoch:4},seen=[],opened=[];
   const controls={'#open-directory-link':{id:'open-directory-link'},'#copy-directory-link':{id:'copy-directory-link'},
     '#directory-fb-option':{hidden:false},'#directory-fb':{checked:false}};
@@ -211,7 +213,7 @@ test('tag and Copy use the authenticated sender and preserve PDF access',async()
   assert.equal(info.rep,'Signed in rep');assert.equal(info.logo,'data:image/png;base64,QQ==');
   assert.equal(info.links[0][1],api.v.originalListingUrl);assert.equal(info.report,api.v.carfaxUrl);
   assert.equal((await load()).photos.length,0);assert.equal(copy,false);
-  pdf();assert.deepEqual(opened,[api.v.drive.directoryPdfUrl]);
+  assert.equal(pdf,null);assert.equal(seen[0][6],null);assert.deepEqual(opened,[]);
   controls['#directory-fb'].checked=true;
   await click(controls['#copy-directory-link']);assert.equal(seen[1][5],true);assert.equal(seen[1][3]().photos.length,1);
   roster.accessUsers[0].profileDisplayName='Renamed';
