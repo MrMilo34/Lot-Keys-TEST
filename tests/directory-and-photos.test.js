@@ -140,13 +140,13 @@ test('profile first, explicit selection only, deduplicate including identical co
   assert.deepEqual(galleryItems(scope,[],extras,new Set()),[]);
 });
 test('Drive gallery resolver reads verified photos only, rechecks permissions before loading and aborts after switch',async()=>{
-  const scope={store:'s',account:'alex@example.com',epoch:1};
+  const scope={store:'s',account:'alex@example.com',sub:'alex-sub',epoch:1};
   const s={rootId:'s',workspaceEmail:scope.account,userName:'alex',inventoryId:'inventory',moreId:'self'};
   const folder=(id,parent,props)=>({id,mimeType:'folder',parents:[parent],trashed:false,appProperties:props});
   const photo=(id,parent,extra={})=>({...folder(id,parent,{lotkeysVehicleId:'v',lotkeysAssetKind:'photo',lotkeysContributionUser:'alex'}),
     mimeType:'image/png',ownedByMe:true,md5Checksum:id,permissions:[{type:'anyone',role:'reader'}],...extra});
   const all=[folder('vfolder','inventory',{lotkeysVehicleId:'v'}),folder('shared','vfolder',{lotkeysVehicleShared:'v'}),
-    folder('photos','shared',{lotkeysVehiclePhotos:'v'}),photo('main','photos'),
+    folder('photos','shared',{lotkeysVehiclePhotos:'v'}),photo('main','photos',{appProperties:{lotkeysVehicleId:'v',lotkeysAssetKind:'photo'}}),
     folder('specific','self',{lotkeysMoreVehicleId:'v'}),folder('media','specific',{lotkeysRole:'moreClientMedia'}),
     folder('personal','media',{lotkeysRole:'morePhotos'}),photo('more','personal'),photo('notmine','personal',{ownedByMe:false}),
     photo('private','personal',{permissions:[]}),photo('unknown','personal',{appProperties:{}})];
@@ -156,7 +156,7 @@ test('Drive gallery resolver reads verified photos only, rechecks permissions be
     driveGet:async id=>all.find(f=>f.id===id),listFiles:async()=>all,
     fetchFileBlob:async id=>{loaded.push(id);return new Blob(['test'],{type:'image/png'})}};
   vm.runInNewContext(extract('  async function directoryPhotos(','  async function existingListingPhotos('),api);
-  const out=await api.directoryPhotos({id:'v',drive:{profileFolderId:'vfolder',sharedFolderId:'shared',photosFolderId:'photos'},photos:[{driveFileId:'main'}]}, {...scope},'alex');
+  const out=await api.directoryPhotos({id:'v',drive:{profileFolderId:'vfolder',sharedFolderId:'shared',photosFolderId:'photos'},photos:[{driveFileId:'main'}]}, {...scope},'alex',false,'self');
   assert.equal(out.profiles.length,1);assert.equal(out.extras.length,1);assert.deepEqual(loaded,[]);
   await out.profiles[0].load();assert.deepEqual(loaded,['main']);
   all.find(f=>f.id==='more').permissions=[];await assert.rejects(out.extras[0].load(),/changed/);
@@ -179,23 +179,101 @@ test('Directory configuration verifies the live level 2 registry with account an
   access.storeFolderId='s';await assert.rejects(api.directoryOwner(s,{...scope,epoch:1}),/Level 2/);
 });
 
-test('the Vehicle Profile Directory icon reads Store defaults and the exact vehicle, with a PDF fallback and scope check',async()=>{
-  const scope={store:'dealer',account:'rep@example.org',epoch:4},button={},seen=[],opened=[];
+test('tag and Copy use the authenticated sender and preserve PDF access',async()=>{
+  const scope={store:'dealer',account:'rep@example.org',sub:'subject',epoch:4},seen=[],opened=[];
+  const controls={'#open-directory-link':{id:'open-directory-link'},'#copy-directory-link':{id:'copy-directory-link'},
+    '#directory-fb-option':{hidden:false},'#directory-fb':{checked:false}};
   const directory=require('../lotkeys-directory.js');
+  const roster={storeFolderId:'dealer',accessUsers:[{userName:'owner',googleSub:'subject',email:'rep@example.org',status:'active',
+    profileDisplayName:'Signed in rep',drive:{moreFolderId:'mine'}}]};
   const api={window:{LotKeysDirectory:{...directory,preview:(...args)=>seen.push(args)},open:url=>opened.push(url)},
-    $:()=>button,openToken:'token',modal:{open:true,dataset:{openToken:'token'}},directoryScope:{...scope},
+    $:id=>controls[id],openToken:'token',modal:{open:true,dataset:{openToken:'token'}},directoryScope:{...scope},
     v:{id:'v1',stock:'A1',originalListingUrl:'https://example.org/only-A1',carfaxUrl:'https://example.org/history-A1',
-      drive:{directoryPdfUrl:'https://example.org/file.pdf'}},viewer:{profileDisplayName:'Example Rep'},currentUserName:'rep',
-    DriveSync:{config:async()=>({storeName:'Sample dealer',directoryStoreAddress:'Address 1',userName:'rep'}),
-      getStoreLogoDataUrl:async()=>'data:image/png;base64,QQ==',comparisonContext:async()=>scope,
-      directoryPhotos:async(v,s,u)=>[v.id,s.store,u]},toast:assert.fail};
-  vm.runInNewContext(extract("    if($('#open-directory-link'))$('#open-directory-link').onclick=async()=>{","    const moreMediaBtn="),api);
-  await button.onclick();
-  const [info,,pdf,load]=seen[0];
+      drive:{directoryPdfUrl:'https://example.org/file.pdf'},createdByUserName:'creator'},viewer:{profileDisplayName:'Viewer'},
+    config:async()=>({storeName:'Sample dealer',directoryStoreAddress:'Address 1'}),
+    getStoreLogoDataUrl:async()=>'data:image/png;base64,QQ==',comparisonContext:async()=>({...scope}),
+    connected:()=>true,apiFetch:async()=>({sub:'subject',email:scope.account}),currentUserCan:async()=>true,
+    findChildByAppProperty:async()=>({id:'access'}),workspaceIdsForAccount:u=>u.drive,
+    setting:async key=>key==='userName'?'owner':{rootId:'dealer',userName:'owner',workspaceEmail:scope.account,moreId:'mine'},
+    fetchFileBlob:async()=>new Blob([JSON.stringify(roster)]),
+    directoryPhotos:async(v,s,u,include,more)=>{
+      assert.equal(u,'owner');assert.equal(more,'mine');
+      return {scope:{vehicle:v.id,store:s.store,sender:s.sub},facebook:[{id:'fb',hash:'h',public:true,owner:s.sub,
+        vehicle:v.id,store:s.store,kind:'photo',load:()=>1}]};
+    },toast:()=>{}};
+  vm.runInNewContext(extract('  async function directoryIdentity(','  async function directoryMoreFolder('),api);
+  api.DriveSync=api;
+  vm.runInNewContext(extract("    if($('#open-directory-link'))$('#open-directory-link').onclick=async", "    const moreMediaBtn="),api);
+  const click=async button=>button.onclick({currentTarget:button});
+  await click(controls['#open-directory-link']);
+  const [info,,pdf,load,,copy]=seen[0];
   assert.equal(info.address,'Address 1');assert.equal(info.dealer,'Sample dealer');
-  assert.equal(info.rep,'Example Rep');assert.equal(info.logo,'data:image/png;base64,QQ==');
+  assert.equal(info.rep,'Signed in rep');assert.equal(info.logo,'data:image/png;base64,QQ==');
   assert.equal(info.links[0][1],api.v.originalListingUrl);assert.equal(info.report,api.v.carfaxUrl);
-  assert.deepEqual(await load(),['v1','dealer','rep']);
+  assert.equal((await load()).photos.length,0);assert.equal(copy,false);
   pdf();assert.deepEqual(opened,[api.v.drive.directoryPdfUrl]);
-  scope.epoch++;await button.onclick();assert.equal(seen.length,1);
+  controls['#directory-fb'].checked=true;
+  await click(controls['#copy-directory-link']);assert.equal(seen[1][5],true);assert.equal(seen[1][3]().photos.length,1);
+  roster.accessUsers[0].profileDisplayName='Renamed';
+  assert.equal(seen[1][3]().info.rep,'Signed in rep');
+  roster.accessUsers[0].status='disabled';await click(controls['#copy-directory-link']);assert.equal(seen.length,2);
+  roster.accessUsers[0].status='active';scope.epoch++;await click(controls['#open-directory-link']);assert.equal(seen.length,2);
+});
+test('scoped defaults include profile and own More only, FB opt-in, matching stock elsewhere and unknown access excluded',async()=>{
+  const {snapshot,copySample}=require('../lotkeys-directory.js');
+  const car={id:'vehicle',stock:'same',createdByUserName:'creator',originalListingUrl:'https://drive.google.com/drive/folders/private'};
+  const make=(id,owner,kind='photo',extra={})=>({id,owner,kind,hash:id,public:true,vehicle:car.id,store:'store',load:()=>id,...extra});
+  const profiles=[make('profile'),make('video',null,'video')];
+  const extras=[make('my','first'),make('my-video','first','video'),make('duplicate','first','video',{hash:'video'}),
+    make('different','second'),make('hidden','first','photo',{internal:true}),make('unverified','first','photo',{public:undefined}),
+    make('stock','first','photo',{store:'other'}),make('otherVehicle','first','photo',{vehicle:'wrong'})];
+  const facebook=[make('listing','first'),make('private','first','photo',{public:false}),make('fb-other','second')];
+  const build=(subject,fb)=>snapshot({subject,name:subject==='first'?'Alex':'Sam',store:'store'},car,{},
+    {scope:{vehicle:car.id,store:'store',sender:subject},profiles,extras,facebook},fb);
+  const a=build('first'),b=build('second'),c=build('first',true);
+  const ids=arr=>arr.map(row=>row.load());
+  assert.deepEqual(ids(a.photos),['profile','my']);assert.deepEqual(ids(a.videos),['video','my-video']);
+  assert.deepEqual(ids(b.photos),['profile','different']);assert.deepEqual(ids(c.photos),['profile','my','listing']);
+  assert.equal(a.info.rep,'Alex');assert.equal(b.info.rep,'Sam');assert.equal(c.info.rep,'Alex');
+  assert.doesNotMatch(JSON.stringify(a),/drive.google|creator|first|folder|subject|\.org/);
+  let value;await copySample(c,v=>{value=v});assert.match(value,/SAMPLE ONLY/);assert.doesNotMatch(value,/https?:|Alex|store|@/);
+});
+
+test('private Facebook listing assets remain staff-only and same-name Stores cannot substitute their photo rows',async()=>{
+  const {photoGroup}=require('../lotkeys-listing-storage.js'),f=tree();
+  const drive={get:id=>f.files[id],children:id=>Object.values(f.files).filter(x=>x.parents.includes(id))};
+  const group=()=>photoGroup('car',f.listings,f.scope,drive);
+  assert.equal((await group()).files.length,1);
+  f.listings[0].listingAssets[0].private=true;
+  assert.equal((await group()).files.length,0);
+  f.files.dealer.appProperties.lotkeysStoreId='second';
+  assert.equal(await group(),'');
+});
+test('Drive joins the current sender’s folders, two video lanes, and only eligible opted-in FB photos',async()=>{
+  const scope={store:'one',account:'a@example.org',sub:'account-a',epoch:4};
+  const tree={rootId:'one',workspaceEmail:scope.account,userName:'a',inventoryId:'inventory',moreId:'a-more'};
+  const folder=(id,parent,appProperties)=>({id,parents:[parent],appProperties,trashed:false,mimeType:'folder'});
+  const media=(id,parent,kind,props={},extra={})=>({...folder(id,parent,{lotkeysVehicleId:'car',lotkeysAssetKind:kind,...props}),
+    mimeType:kind==='video'?'video/webm':'image/png',md5Checksum:id,ownedByMe:true,permissions:[{type:'anyone',role:'reader'}],...extra});
+  const files=[folder('home','inventory',{lotkeysVehicleId:'car'}),folder('shared','home',{lotkeysVehicleShared:'car'}),
+    folder('movies','shared',{lotkeysVehicleVideos:'car'}),media('main','movies','video'),
+    folder('ag','a-more',{lotkeysMoreVehicleId:'car'}),folder('am','ag',{lotkeysRole:'moreClientMedia'}),
+    folder('av','am',{lotkeysRole:'moreVideos'}),media('own','av','video',{lotkeysContributionUser:'a'}),
+    media('other','av','video',{lotkeysContributionUser:'b'}),media('conflict','av','video',{lotkeysContributionUser:'a',lotkeysStoreId:'two'}),
+    media('hidden','av','video',{lotkeysContributionUser:'a',lotkeysRole:'internal'}),
+    media('unlisted','av','video',{lotkeysContributionUser:'a'},{permissions:[]}),
+    folder('bg','b-more',{lotkeysMoreVehicleId:'car'}),folder('bm','bg',{lotkeysRole:'moreClientMedia'}),
+    folder('bv','bm',{lotkeysRole:'moreVideos'}),media('wrongParent','bv','video',{lotkeysContributionUser:'a'})];
+  const fb=[media('facebook','fb','listingPhoto'),media('hidden','fb','listingPhoto',{},{permissions:[]})];
+  let queried=0;
+  const api={connected:()=>true,comparisonContext:async()=>({...scope}),FOLDER_MIME:'folder',
+    setting:async key=>({driveStoreStructure:tree,userName:'a',publicShareEnabled:true}[key]),qEscape:x=>x,
+    driveGet:async id=>files.find(f=>f.id===id),listFiles:async()=>files,
+    existingListingPhotos:async()=>{queried++;return {id:'fb',files:fb}}};
+  vm.runInNewContext(extract('  async function directoryPhotos(','  async function existingListingPhotos('),api);
+  const get=(include,folder='a-more')=>api.directoryPhotos({id:'car',stock:'same',drive:{profileFolderId:'home',sharedFolderId:'shared',videosFolderId:'movies'},videos:[{driveFileId:'main'}]},scope,'a',include,folder);
+  const one=await get(false);assert.equal(queried,0);
+  assert.deepEqual(Array.from(one.profiles,x=>x.id),['main']);assert.deepEqual(Array.from(one.extras,x=>x.id),['own']);
+  assert.equal((await get(false,'b-more')).extras.length,0);
+  const chosen=await get(true);assert.deepEqual(Array.from(chosen.facebook,x=>x.id),['facebook']);assert.equal(queried,1);
 });

@@ -4,13 +4,24 @@ Base TEST 0.9.5.57 at 96801cf9f2620e318040099a759d7ad8e6bf628b. This draft keeps
 
 ## What can be tried
 
-In the draft web app the existing Directory open icon on a processed vehicle opens an HTML preview with the salesperson name, saved Store information and scoped logo. It offers locally available vehicle video or a multiple-file picker. Open PDF and Copy PDF Link keep working during validation. The PDF and processor contracts remain intact. Selection in the preview never uploads the file. No Drive folder URL is emitted by the Directory. Hosted sharing is pending.
+In the draft web app the existing Directory open icon on a processed vehicle opens an HTML preview with the salesperson name, saved Store information and scoped logo. It composes verified media automatically. Open PDF and Copy PDF Link keep working during validation. The PDF and processor contracts remain intact. Selection in the preview never uploads the file. No Drive folder URL is emitted by the Directory. Hosted sharing is pending.
 
-My Facebook Listing Photos is conditional on access to Listings and a matching saved listing, current personal storage, Store, vehicle and confirmed photo. It opens the user's existing vehicle group Photos folder. Multiple listings for one vehicle share that folder. Missing, empty, ambiguous or mixed folders stay hidden. The lookup only reads metadata. Existing More Media is independent. Reopen after syncing if the workspace is still being populated.
+Open Vehicle Listing Photos is conditional on access to Listings and a matching saved listing, current personal storage, Store, vehicle and confirmed photo. It opens the user's existing vehicle group Photos folder. Multiple listings for one vehicle share that folder. Missing, empty, ambiguous or mixed folders stay hidden. The lookup only reads metadata. Existing More Media is independent. Reopen after syncing if the workspace is still being populated.
 
 A full resumable receipt avoids a second metadata request for regular-user contributions. Incomplete receipts still fetch details. Listing photo transfers use at most two workers with distinct IDs. Data Saver and known slower networks use one. Existing resume keys, accepted-file lookup, .57 native recovery and Android are preserved. This does not establish transfer speed or lock-screen completion.
 
-## Private Galaxy review on PR #33
+## Automatic Directory composition • PR #33
+
+Base draft `89fa40915622c7e88395be4c1a5a6277a6ceeffa`. Restore that revision for the previous preview. TEST main stays on .57 at `96801cf9f2620e318040099a759d7ad8e6bf628b`. No merge, publication, permissions, native, processor or data changes.
+
+- Copy Vehicle Directory Link and the 🏷️ preview share one vehicle and sender resolution path. No per-vehicle setup. Copy is explicitly a sample summary with counts only. It does not issue a link. Existing PDF actions stay accessible in the app preview. The private standalone simulates the staff buttons and has no PDF, Drive access or real Sync.
+- The app checks the signed-in Google subject, current Store membership, saved display name, verified workspace and exact vehicle folder. It refuses stale or inconsistent context. A copied sample keeps the original display name and selected media when reopened. The browser-only demo is a local snapshot. A future host must verify identity and access on the server, bind Store ID, vehicle ID and sender subject privately at creation, and expose only a revocable opaque ID. Never accept a sender from the URL, viewer, creator, or request body.
+- Shareable profile photos and videos come first. Same-sender More Photos and More Videos follow. Deduplication uses Drive IDs and file hashes. The staff listing folder requires a matching current personal listing. Facebook inclusion starts off and applies only to verified eligible listing images. No permission changes. Private, internal, unknown or conflicting items are omitted. Shared-drive ownership and inherited permissions may be missing from metadata, so actual eligible counts need authenticated confirmation.
+- CARFAX uses one accessible strip. Text replaces missing art. There are no duplicate captions. The original report graphic stays in the private output. The online map, real history approval, public links, attribution on remote forwarding, notifications, live Drive reads and physical device behavior remain unverified.
+- Building the standalone sample now requires FFmpeg with drawtext and libvpx as well as Python. It contains two generated WebM clips, synthetic photos, an offline sample map and simulated account switching. The user can press Copy immediately, toggle Facebook on and off, and use Try other test cases to reopen the last sample after switching accounts. No setup inputs are required. Private review SHA-256 `d849b6921cd37c200fbc7f3783093b57bdf2f64f9f86cef0618d0dfe687f9050`.
+- Local checks passed with 558 Node tests and both Chromium scripts. The Galaxy simulation used 390 × 844, tested the Copy entry point, off/on counts, tag preview, a second sender and Store at the same stock number, no customer folder links, fallback graphics, gallery navigation, multiple videos and synthetic signals. No live Stores or customer records were used.
+
+## Earlier private Galaxy review on PR #33
 
 Parent draft 43231ef74ab2f9109afc2c14fa63d51717dc5a2c. This revision stays separate from live .57. Reverting this draft commit restores the previous private preview source. The native connector, PDF path, personal Facebook folder and upload workers are unchanged in this increment.
 
@@ -29,7 +40,7 @@ The loopback-only lab uses generated capability tokens, a 30-minute lifetime, 10
 
 ## Evidence and remaining gates
 
-- `node --test tests/*.test.js` passed 555 tests. New fixtures cover personal folder selection, mixed assets, projection, concurrent errors and progress, complete and incomplete receipts, link privacy and revocation.
+- `node --test tests/*.test.js` passed 558 tests. New fixtures cover personal folder selection, mixed assets, projection, concurrent errors and progress, complete and incomplete receipts, link privacy and revocation.
 - `CHROMIUM=/path/to/chromium node tests/directory-browser.cjs` with Playwright passed at 390 px using generated VP8, missing and corrupt videos, view and start signals, revocation and PDF fallback. No external HTTP or live Drive in that check.
 - Before a public link cutover, choose an approved HTTPS service with authenticated Store membership, admin-only template writes, seller ownership, revocable per-send links, explicit media publication, retention and deletion, secure event delivery and rate limits. Keep private listing assets out. The lab simulates one publisher and editable defaults. The lab's network path serves only text and one optional video. The new offline file and app preview exercise the expanded media UI. The app does not yet persist an HTML template, publish customer links or deliver push alerts. Do not route private Drive credentials through the viewer.
 - Benchmark identical files and networks on real phones as regular users, including offline retry, switching apps and lock. Check accepted Drive counts, access across two accounts and separate Stores, and customer readiness before removing PDF fallback. No comparable timings can be inferred from recordings.

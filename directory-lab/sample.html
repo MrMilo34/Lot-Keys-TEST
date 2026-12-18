@@ -1,19 +1,26 @@
-<main><aside><b>LOTKEYS &nbsp; / &nbsp; PRIVATE TEST</b><h1>Share a walkaround</h1>
-<p>Synthetic vehicle and history. Video stays on this device. The map uses Edmonton City Hall as a sample destination.</p>
-<label>Prepared by<input id="rep" value="Alex Morgan"></label>
-<label>Optional walk-around videos<input multiple type="file" accept="video/*" id="video"></label>
+<main><aside class="lk-demo"><b>LOTKEYS &nbsp; / &nbsp; PRIVATE TEST</b>
+<h1>Vehicle Directory</h1>
+<p id="who"></p>
+<div class="lk-controls">
+<button id="listing">Open Vehicle Listing Photos</button>
+<button id="more">Open Your More Media Folder</button>
+<div class="directory-link-actions lk-staff-row"><button class="btn primary directory-copy-btn" type="button" id="copy-directory-link" aria-describedby="directory-copy-note">Copy Vehicle Directory Link</button><label hidden id="directory-fb-option"><input id="directory-fb" type="checkbox">Include FB Photos?</label><button class="btn primary directory-open-btn" id="open-directory-link" type="button" title="Preview HTML Directory" aria-label="Preview HTML Directory">🏷️</button></div><small id="directory-copy-note">Private test · copies a sample summary only. No live link.</small>
+<button id="shared">Open Shared Folder</button>
+<button id="sync">🔁 Sync Vehicle</button>
+</div>
+<div id="status" role="status"></div><div id="events" aria-live="polite"></div>
+<details><summary>Try other test cases</summary>
+<label>Signed-in sample account<select id="account"><option value="alex">Alex · Pine Ridge</option><option value="sam">Sam · Pine Ridge</option><option value="other">Alex · Lakeview</option></select></label>
 <label>Sample profile<select id="example">
-<option value="approved">Approved history · two badges</option>
+<option value="approved">Approved history · all media</option>
 <option value="report">Report only</option>
 <option value="unknown">Unknown history</option>
 <option value="conflict">Conflicting history</option>
-<option value="empty">No photos, report or address</option>
+<option value="photos">Photos only</option>
+<option value="single">One video</option>
+<option value="empty">Video only · no address or report</option>
 </select></label>
-<details><summary>My More Photos · optional</summary>
-<label><input id="m1" type="checkbox"> Include More 01</label>
-<label><input id="m2" type="checkbox"> Include More 02</label>
-<small>Two profile photos come first. A duplicate, another sender’s photo and a private file are filtered out.</small>
+<button id="reopen" disabled>Reopen last sample</button>
 </details>
-<button id="make">Preview as customer</button>
-<div id="status" role="status"></div><div id="events" aria-live="polite"></div>
+<p class="guide">Synthetic test only. Folder buttons show local examples. Sync and Copy never publish. The map uses Edmonton City Hall.</p>
 </aside><div><article></article><p id="example-note" role="status"></p></div></main>

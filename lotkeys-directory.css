@@ -46,3 +46,14 @@
 .lk-thumbs [aria-current=true]{outline:3px solid #28ba95;outline-offset:-3px}
 .lk-page .lk-switch{padding:0;justify-content:space-between}.lk-page .lk-switch .lk-thumbs button{flex-shrink:0;font-size:14px}
 .lk-page .lk-switch>button{font-size:24px;padding:3px 12px}
+
+.lk-staff-row{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;width:100%}
+.lk-staff-row #directory-fb-option{display:flex;flex:0 0 74px;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2;font:600 12px/1.2 system-ui;color:#164a40;background:#e3f3eb;border-radius:9px;padding:4px}
+.lk-staff-row #directory-fb-option[hidden],.lk-demo [hidden]{display:none!important}
+.lk-staff-row #directory-fb{margin:0 0 4px;width:18px;height:18px;accent-color:#14624e}
+.lk-staff-row #copy-directory-link{flex:1 1 104px;white-space:normal;font:650 15px/1.24 system-ui;padding:10px}
+.lk-staff-row #open-directory-link{flex:0 0 46px;width:46px;font-size:19px;margin:0}
+#directory-copy-note{width:100%;font-size:12px;line-height:1.35}
+.lk-dialog .lk-pdf{padding:12px;background:white;border:1px solid #b1c7bc;border-radius:10px;color:#174434;font:inherit;cursor:pointer;margin-top:10px}
+.share-actions:has(.lk-staff-row)>button{flex:1 0 100%}
+@media(max-width:400px){.lk-dialog form strong{font-size:13px}.lk-dialog form button{font-size:13px;padding:10px}}

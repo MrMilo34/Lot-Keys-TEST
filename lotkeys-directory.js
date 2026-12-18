@@ -5,6 +5,7 @@
   function https(value){
     try{
       const url = new URL(value);
+      if(/(^|\.)(drive|docs)\.google\.com$/i.test(url.hostname) && /(?:folders|folderview|open)(?:\/|$)/i.test(url.pathname))return '';
       if(url.protocol==='https:' && !url.username && !url.password && url.href.length<2048) return url.href;
     }catch{}
     return '';
@@ -60,6 +61,42 @@
     return out;
   }
 
+  // Scope and de-duplicate before exposing only loaders to the local renderer.
+  function compose({scope,profiles=[],extras=[],facebook=[]},includeFacebook=false){
+    const photos=[],videos=[],ids=new Set(),hashes=new Set();
+    const accept=(row,source)=>{
+      if(!scope?.store || !scope.sender || !scope.vehicle || !row?.id || !row.hash ||
+         row.store!==scope.store || row.vehicle!==scope.vehicle || row.public!==true ||
+         row.private || row.internal || (row.visibility && row.visibility!=='public') ||
+         (source!=='profile' && row.owner!==scope.sender) ||
+         (source==='profile' && row.owner && row.owner!==scope.sender) ||
+         (source==='facebook' && (includeFacebook!==true || row.kind!=='photo')) ||
+         !['photo','video'].includes(row.kind) || typeof row.load!=='function' ||
+         ids.has(row.id) || hashes.has(row.hash))return;
+      ids.add(row.id);hashes.add(row.hash);
+      (row.kind==='photo'?photos:videos).push({more:source==='more',load:row.load});
+    };
+    profiles.forEach(row=>accept(row,'profile'));
+    extras.forEach(row=>accept(row,'more'));
+    if(includeFacebook===true)facebook.forEach(row=>accept(row,'facebook'));
+    return {photos,videos};
+  }
+  // Local immutable snapshot. Only a trusted resolver supplies the current session.
+  // Never read a sender from a vehicle, recipient, forwarded URL or options.
+  function snapshot(session,vehicle,store,media,includeFacebook=false,proof=null){
+    const {scope}=media;
+    if(!session?.subject || !session.name || session.name.includes('@') || session.store!==scope.store ||
+       session.subject!==scope.sender || vehicle.id!==scope.vehicle)throw Error('Invalid Directory binding');
+    const info=project(vehicle,{profileDisplayName:session.name},store,proof);
+    const selected=compose(media,includeFacebook);
+    return {info,photos:selected.photos,videos:selected.videos};
+  }
+  // A local dry run must never put a URL, Store ID or media path on the clipboard.
+  async function copySample(media,write=value=>navigator.clipboard.writeText(value)){
+    const value='SAMPLE ONLY · LotKeys Directory · '+media.photos.length+' photos · '+media.videos.length+' videos · No customer link created';
+    try{await write(value);return 'Sample copied. No customer link was created.'}
+    catch{return 'Clipboard unavailable. Preview only. No customer link was created.'}
+  }
   function mountGallery(host,items,signal){
     const cache=new Map(),urls=[];
     let album=null,selected=0;
@@ -212,15 +249,31 @@
       const problem=add('p','Video unavailable. The vehicle details are still below.',movie);problem.hidden=true;
       video.addEventListener('error',()=>{play.hidden=true;problem.hidden=false},options);
       let active=0;
-      video.src=videos[0];
+      let generation=0,owned='';
+      async function source(index){
+        const request=++generation,item=videos[index];
+        if(owned){URL.revokeObjectURL(owned);owned=''}
+        if(typeof item==='string'){video.src=item;return}
+        video.removeAttribute('src');video.load();play.disabled=true;play.textContent='Loading video…';
+        try{
+          const blob=await item.load();
+          if(signalEnded() || request!==generation)return;
+          if(!(blob instanceof Blob) || !blob.type.startsWith('video/'))throw Error();
+          video.src=owned=URL.createObjectURL(blob);
+          play.disabled=false;play.textContent='▶   Play walkaround';
+        }catch{if(!signalEnded() && request===generation){play.hidden=true;problem.hidden=false}}
+      }
+      const signalEnded=()=>abort.signal.aborted;
+      abort.signal.addEventListener('abort',()=>{if(owned)URL.revokeObjectURL(owned)});
+      source(0);
       if(videos.length>1){
         const row=add('div','',movie,'lk-switch'),prev=add('button','‹',row);
         const strip=add('div','',row,'lk-thumbs'),next=add('button','›',row);
         prev.setAttribute('aria-label','Previous video');next.setAttribute('aria-label','Next video');
         function select(i){
           if(i!==active){
-            video.pause();active=i;intent=false;started=false;video.src=videos[i];
-            problem.hidden=true;play.hidden=false;play.textContent='▶   Play walkaround';
+            video.pause();active=i;intent=false;started=false;
+            problem.hidden=true;play.hidden=false;play.textContent='▶   Play walkaround';source(i);
           }
           prev.disabled=i===0;next.disabled=i===videos.length-1;
           Array.from(strip.children).forEach((b,n)=>b.setAttribute('aria-current',String(n===i)));
@@ -265,9 +318,8 @@
           const embedded=document.getElementById('lk-art-'+key)?.content?.querySelector('img')?.src;
           if(embedded||src){
             const image=add('img','',wrap);
-            image.alt='';image.onerror=()=>image.remove();image.src=embedded||src;
-          }
-          add('span',label,wrap);
+            image.alt='';image.onerror=()=>{wrap.textContent=label};image.src=embedded||src;
+          }else wrap.textContent=label;
         };
         art('View CARFAX','report','');
         if(info.badges.includes('One Owner'))art('One Owner','owner','./assets/carfax-one-owner.png');
@@ -294,58 +346,41 @@
     }
     return ()=>{clearTimeout(timer);delete el.setPhotos;abort.abort()};
   }
-  function preview(info,existing,openPdf,loadPhotos){
+  function preview(info,existing,openPdf,loadMedia,includeFacebook=false,copy=false,copyPdf=null){
     const dialog=document.createElement('dialog');
     dialog.className='lk-dialog';
-    dialog.innerHTML='<form method="dialog"><strong>Directory preview</strong><button>Close</button></form><label>Optional walkaround <input type="file" accept="video/*" multiple></label><small>Only on this device. No upload or alerts.</small><article></article>';
+    dialog.innerHTML='<form method="dialog"><strong>Directory preview</strong><button>Close</button></form><small role="status">Checking shareable media…</small><article></article>';
     if(openPdf){
       const button=document.createElement('button');
       button.textContent='Open PDF';button.type='button';button.onclick=openPdf;
       dialog.querySelector('form').prepend(button);
+      if(copyPdf){
+        const secondary=document.createElement('button');secondary.type='button';
+        secondary.textContent='Copy PDF link';secondary.className='lk-pdf';secondary.onclick=copyPdf;dialog.append(secondary);
+      }
     }
     document.body.append(dialog);
-    let object=[],stop=()=>{},items=[];
-    const choices=addChoices();
-    function addChoices(){
-      const box=document.createElement('div');box.className='lk-choices';
-      dialog.querySelector('article').before(box);return box;
-    }
-    async function choicesForVehicle(){
-      if(!loadPhotos)return;
-      choices.textContent='Checking customer photos…';
-      try{
-        const {scope,profiles,extras}=await loadPhotos();
+    let stop=()=>{};
+    const status=dialog.querySelector('small'),end=()=>dialog.close();
+    window.addEventListener('lotkeys-compare-scope-change',end);
+    dialog.onclose=()=>{window.removeEventListener('lotkeys-compare-scope-change',end);stop();dialog.remove()};
+    dialog.showModal();
+    async function show(){
+      // Never substitute an unchecked local video or a staff folder if verification fails.
+      let media;
+      try{media=await loadMedia()}
+      catch{
         if(!dialog.open)return;
-        const selected=new Set();
-        function refresh(){
-          items=galleryItems(scope,profiles,extras,selected);
-          dialog.querySelector('article').setPhotos(items);
-        }
-        choices.replaceChildren();
-        const details=document.createElement('details'),summary=document.createElement('summary');
-        summary.textContent='Include My More Photos in this preview';details.append(summary);
-        for(const row of extras){
-          if(!galleryItems(scope,profiles,[row],new Set([row.id])).some(item=>item.more))continue;
-          const label=document.createElement('label'),input=document.createElement('input');
-          input.type='checkbox';input.onchange=()=>{if(input.checked)selected.add(row.id);else selected.delete(row.id);refresh()};
-          label.append(input,document.createTextNode(row.name));details.append(label);
-        }
-        if(details.children.length>1)choices.append(details);
-        if(!profiles.length && details.children.length===1)choices.textContent='No verified customer photos available.';
-        refresh();
-      }catch{choices.textContent='Photos could not be verified. Reopen the Directory to try again.'}
+        status.textContent='Media could not be verified. Nothing copied.';
+        stop=render(dialog.querySelector('article'),info);return;
+      }
+      if(!dialog.open)return;
+      stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos);
+      status.textContent=copy?await copySample(media):'Private preview only. No customer link or alerts.';
     }
-    const reset=()=>{stop();object.forEach(u=>URL.revokeObjectURL(u));object=[]};
-    function update(file){
-      reset();
-      object=[file].flat().filter(f=>f instanceof Blob && f.type.startsWith('video/')).map(f=>URL.createObjectURL(f));
-      stop=render(dialog.querySelector('article'),info,object,null,items);
-    }
-    const input=dialog.querySelector('input');
-    input.onchange=()=>update([...input.files]);
-    dialog.onclose=()=>{reset();dialog.remove()};
-    update(existing);dialog.showModal();choicesForVehicle();
+    if(loadMedia)show();
+    else{status.textContent='Private preview only.';stop=render(dialog.querySelector('article'),info)}
   }
-  const api={project,render,preview,galleryItems};
+  const api={project,render,preview,galleryItems,compose,copySample,snapshot};
   if(typeof module==='object')module.exports=api;else root.LotKeysDirectory=api;
 })(globalThis);
