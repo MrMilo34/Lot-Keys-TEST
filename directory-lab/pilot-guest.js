@@ -17,11 +17,8 @@
     const photos=data.photos.map((more,i)=>({more,load:async()=>(await read('p/'+i)).blob()}));
     const videos=Array.from({length:data.videos},(_,i)=>data.drive?
       {driveFile:async()=>(await (await read('e/'+i)).json()).file}:base+'/v/'+i);
-    const folders={};
-    for(const kind of ['photos','videos','documents']){
-      if(data.drive && data.folders?.includes(kind))folders[kind]=base+'/files/'+kind;
-    }
-    stop=window.renderDirectory(target,data.info,videos,null,photos,folders);
+    const documents=data.drive && data.documents===true?base+'/files/documents':null;
+    stop=window.renderDirectory(target,data.info,videos,null,photos,documents);
     if(data.drive && !videos.length){
       const note=document.createElement('p');note.className='lk-note';
       note.textContent='Video unavailable. No approved clip was found.';

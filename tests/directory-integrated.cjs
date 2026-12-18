@@ -35,12 +35,14 @@ const {pathToFileURL}=require('node:url');
       assert.equal(await page.locator('.lk-report img').count(),lake?0:3);
       assert.equal(await page.locator('.lk-address').count(),lake?0:1);
       assert.equal(await page.locator('.lk-switch .lk-thumbs button').count(),lake?0:2);
-      assert.equal(await page.locator('.lk-files button').count(),lake?0:3);
-      if(!lake)for(const [label,selector,n] of [['Photos','img[src]',2],['Videos','video[src]',1],['Documents','h3',1]]){
-        await page.locator('.lk-files').getByText(label,{exact:true}).tap();
+      assert.equal(await page.locator('.lk-files,.lk-files-label').count(),0);
+      assert.equal(await page.getByText(/^(Photos|Videos|Vehicle files · View only)$/).count(),0);
+      const docs=page.getByRole('button',{name:'Documents',exact:true});
+      assert.equal(await docs.count(),lake?0:1);
+      if(!lake){
+        await docs.tap();
         const folder=p.locator('.lk-sample-files');
-        await folder.locator(selector).nth(n-1).waitFor();
-        assert.equal(await folder.locator(selector).count(),n);
+        await folder.getByText('Sample inspection summary').waitFor();
         assert.match(await folder.innerText(),/View only/);
         assert.deepEqual(await folder.locator('button').allTextContents(),['Close']);
         await folder.locator('button').tap();

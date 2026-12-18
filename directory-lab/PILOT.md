@@ -1,5 +1,13 @@
 # LotKeys Directory • Private pilot and promotion record
 
+## DIR.8 • Conditional Documents action
+
+Private revision of DIR.7 `a56e600a7cae353a8b894a43285e508d9012339f` on TEST .57 `96801cf9f2620e318040099a759d7ad8e6bf628b`. This replaces the three folder buttons described below. The existing staff Open Shared Folder action and customer media viewer remain. There is no separate folder heading, Photos folder link or Videos folder link. The guest server also rejects both redundant folder routes. Documents appears after CARFAX only for verified, nonempty, customer-only contents. The private pilot checks at Copy, page load and folder open. If a folder empties after the page opens, the old link is blocked and the button disappears on reload. This pilot supports approved inspection PDFs. The Vehicle Information Sheet stays out of the share flow.
+
+To check the offline Galaxy preview, choose Alex · Pine, open DEMO-12, tap Copy Vehicle Directory Link, then View customer page. Documents opens a sample inspection summary. Repeat with Alex · Lake to see an empty folder with no button. The gallery and video toggle remain in both. Preview SHA-256 `2dd4a51283f90837fc01d6586654c985ed1dc1b3904a49393c1170315a1cc7a6`.
+
+All 573 Node tests, syntax checks, offline integrated Chromium run, local HTTP and simulated HTTPS checks passed. Chromium 149 and WebKit 26.5 verified the single Documents action, suppression on an empty folder, denied access after approval removal, and blocked photo and video folder URLs. Synthetic media only. The real Drive adapter, external hosting, signed-out Google playback and physical phone checks remain outstanding. No change to live sharing, TEST main, production, Android, the processor or existing data.
+
 ## DIR.7 • HTML Directory and customer files
 
 Private candidate based on DIR.6 record `dafca7593c9cc7f76be0e96d21da36e09928adfb`. [Draft #33](https://github.com/MrMilo34/Lot-Keys-TEST/pull/33) on TEST .57 `96801cf9f2620e318040099a759d7ad8e6bf628b`. No release or change to main, production, Android, Drive access or processor deployments. This supersedes DIR.6's proposed PDF-first acceptance flow.

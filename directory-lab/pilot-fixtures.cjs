@@ -66,13 +66,10 @@ function resolveFixture(drive=null){
         const ref=require('./pilot-drive.cjs').reference(drive.lookup,scope,vehicle,rows.get(item.load),item.more);
         if(ref && await ref())refs.push(ref);
       }
-      const folders={};
-      for(const kind of ['photos','videos','documents']){
-        const check=require('./pilot-drive.cjs').folderReference(drive.lookupFolder,scope,vehicle,destinations,kind);
-        if(check && await check())folders[kind]=check;
-      }
-      return {store:scope.store,subject:scope.sub,vehicle,p,v:[],refs,folders,
-        details:{info,photos:result.photos.map(item=>item.more),videos:refs.length,drive:true,folders:Object.keys(folders)}};
+      const check=require('./pilot-drive.cjs').folderReference(drive.lookupFolder,scope,vehicle,destinations,'documents');
+      const documents=check && await check()?check:null;
+      return {store:scope.store,subject:scope.sub,vehicle,p,v:[],refs,documents,
+        details:{info,photos:result.photos.map(item=>item.more),videos:refs.length,drive:true}};
     }
     const v=await Promise.all(result.videos.map(load));
     if(!p.length||!v.length)throw Error();

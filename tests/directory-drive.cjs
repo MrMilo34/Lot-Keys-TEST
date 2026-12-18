@@ -111,20 +111,31 @@ function localTls(){
         assert.ok(p.url()===url);assert.equal(ctx.pages().length,1);
       }
       await play(ids.walk);
-      assert.deepEqual(await p.locator('.lk-files a').allTextContents(),['Photos','Videos','Documents']);
-      for(const kind of ['photos','videos','documents']){
-        const endpoint=url+'/files/'+kind;
-        const a=p.locator('.lk-files a[href$="/'+kind+'"]');
-        assert.equal(await a.evaluate(el=>el.href),endpoint);
-        const resolve=()=>ctx.request.get(endpoint,{maxRedirects:0});
-        const r=await resolve();
-        assert.equal(r.status(),302);
-        const folder=drive.folders[kind].folder;
-        assert.equal(r.headers().location,'https://drive.google.com/drive/folders/'+folder.id);
-        folder.approved=false;
-        assert.equal((await resolve()).status(),404);
-        folder.approved=true;
+      assert.equal(await p.locator('.lk-files,.lk-files-label').count(),0);
+      const docs=p.getByRole('link',{name:'Documents',exact:true});
+      const endpoint=url+'/files/documents';
+      assert.equal(await docs.evaluate(el=>el.href),endpoint);
+      for(const kind of ['photos','videos']){
+        assert.equal(await p.locator('a[href$="/files/'+kind+'"]').count(),0);
+        assert.equal((await ctx.request.get(url+'/files/'+kind,{maxRedirects:0})).status(),404);
       }
+      const resolve=()=>ctx.request.get(endpoint,{maxRedirects:0});
+      const r=await resolve();
+      assert.equal(r.status(),302);
+      const dir=drive.folders.documents;
+      assert.equal(r.headers().location,'https://drive.google.com/drive/folders/'+dir.folder.id);
+      dir.folder.approved=false;
+      assert.equal((await resolve()).status(),404);
+      assert.equal((await (await ctx.request.get(url+'/details')).json()).documents,false);
+      dir.folder.approved=true;
+      const saved=dir.files;
+      dir.files=[];
+      const empty=await show(browser,url);
+      assert.equal(await empty.page.getByRole('link',{name:'Documents',exact:true}).count(),0);
+      assert.equal((await resolve()).status(),404);
+      await empty.ctx.close();
+      dir.files=saved;
+      await p.bringToFront();
       if(process.env.LK_SHOTS)await p.screenshot({path:process.env.LK_SHOTS+'/dir6-'+browser.browserType().name()+'.png'});
       await p.tap('[aria-label="Next video"]');await play(ids.extra);
       await p.tap('.lk-photos');assert.equal(await p.locator('iframe').count(),0);
@@ -147,7 +158,7 @@ function localTls(){
     await s.getByRole('button',{name:'Revoke link',exact:true}).tap();
     await s.getByText('Link revoked.',{exact:true}).waitFor();
     assert.equal((await denied.ctx.request.get(withFB+'/e/1')).status(),404);
-    assert.equal((await denied.ctx.request.get(withFB+'/files/photos',{maxRedirects:0})).status(),404);
+    assert.equal((await denied.ctx.request.get(withFB+'/files/documents',{maxRedirects:0})).status(),404);
     await denied.ctx.close();
     drive.records.get(ids.walk).approved=true;
     const {page:sam}=await open(chrome,true);
@@ -157,7 +168,7 @@ function localTls(){
     await sam.tap('#copy-directory-link');await sam.waitForSelector('.lk-dialog .lk-view');
     const samUrl=await sam.evaluate(()=>navigator.clipboard.readText());
     const samDetails=await (await sam.request.get(samUrl+'/details')).json();
-    assert.equal(samDetails.info.rep,'Sam Lee');assert.equal(samDetails.videos,0);assert.deepEqual(samDetails.folders,[]);
+    assert.equal(samDetails.info.rep,'Sam Lee');assert.equal(samDetails.videos,0);assert.equal(samDetails.documents,false);
     await sam.context().close();
     await s.bringToFront();
     drive.records.clear();

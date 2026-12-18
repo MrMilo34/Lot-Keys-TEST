@@ -220,7 +220,7 @@
     return {pause,show,resume:()=>show(index)};
   }
   function simpleDevice(width){return width<650?'small screen':width<1050?'medium screen':'large screen'}
-  function render(el,info,videoUrl='',notify=null,items=[],folders={}){
+  function render(el,info,videoUrl='',notify=null,items=[],documents=null){
     el.replaceChildren();el.className='lk-page';
     el.style.setProperty('--lk-ink',info.accent);
     function add(tag,txt,parent=el,cls=''){
@@ -363,24 +363,17 @@
         if(info.badges.includes('One Owner'))art('One Owner','owner','./assets/carfax-one-owner.png');
         if(info.badges.includes('No accidents reported'))art('No accidents reported','history','./assets/carfax-no-reported-accidents.png');
       }
-    }
-    // Only token-scoped routes from the guest adapter, or local fixture callbacks.
-    const files=document.createElement('div');
-    files.className='lk-files';
-    for(const [key,label] of [['photos','Photos'],['videos','Videos'],['documents','Documents']]){
-      const action=folders[key];
-      if(typeof action==='function'){
-        const b=add('button',label,files);
-        b.type='button';b.onclick=()=>{el.querySelector('video')?.pause();action()};
-      }else if(typeof action==='string' && /^\/d\/[\w-]{22}$/.test(location.pathname) &&
-               action===location.pathname+'/files/'+key){
-        const a=add('a',label,files);
-        a.href=action;a.target='_blank';a.rel='noopener noreferrer';
+      // Photos and video stay in the viewer. Documents is the only folder action.
+      if(typeof documents==='function'){
+        const button=add('button','Documents',nav,'lk-documents');
+        button.type='button';
+        button.onclick=()=>{video?.pause();documents()};
+      }else if(typeof documents==='string' && /^\/d\/[\w-]{22}$/.test(location.pathname) &&
+               documents===location.pathname+'/files/documents'){
+        const a=add('a','Documents',nav,'lk-documents');
+        a.href=documents;a.target='_blank';a.rel='noopener noreferrer';
+        add('span','↗',a).setAttribute('aria-hidden','true');
       }
-    }
-    if(files.childElementCount){
-      add('h2','Vehicle files · View only',main,'lk-files-label');
-      main.append(files);
     }
     const footer=add('footer','',main);
     if(info.address){
@@ -472,7 +465,7 @@
         stop=render(dialog.querySelector('article'),info);return;
       }
       if(!dialog.open)return;
-      stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos,media.folders);
+      stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos,media.documents);
       const service=copy && issuer?issuer(dialog,status):null;
       status.textContent=copy?await copyDirectory(service,{vehicle,includeFacebook}):'Private preview only. No customer link or alerts.';
       const view=document.createElement('button');

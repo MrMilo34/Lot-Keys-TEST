@@ -40,6 +40,9 @@ async function fixture(account){
   folder('shared','profile',{lotkeysVehicleShared:id});
   folder('photos','shared',{lotkeysVehiclePhotos:id});
   folder('videos','shared',{lotkeysVehicleVideos:id});
+  folder('documents','shared',{lotkeysVehicleDocuments:id});
+  if(!lake)files.push({id:'sample-inspection',parents:['documents'],vehicle:id,store:storeId,
+    approved:true,title:'Sample inspection summary',trashed:false});
   folder('group',moreId,{lotkeysMoreVehicleId:id});
   folder('customer','group',{lotkeysRole:'moreClientMedia'});
   folder('personal','customer',{lotkeysRole:'morePhotos'});
@@ -55,7 +58,7 @@ async function fixture(account){
   const vehicle={id,storeFolderId:storeId,name:'2024 Honda CR-V Sport',stock:'DEMO-12',year:2024,make:'Honda',model:'CR-V',
     trim:'Sport',odometer:24680,price:34900,syncStatus:'synced',originalListingUrl:'https://example.invalid/'+storeId+'/DEMO-12',
     carfaxUrl:'https://example.invalid/'+storeId+'/history',sharedFolderUrl:'https://example.invalid/shared',
-    drive:{directoryPdfUrl:'https://example.invalid/sheet.pdf',profileFolderId:'profile',sharedFolderId:'shared',photosFolderId:'photos',videosFolderId:'videos'},
+    drive:{directoryPdfUrl:'https://example.invalid/sheet.pdf',profileFolderId:'profile',sharedFolderId:'shared',photosFolderId:'photos',videosFolderId:'videos',documentsFolderId:'documents'},
     photos:[media('front','photos',pics[0]),media('back','photos',pics[1])],videos:[media('walk','videos',makeClip(0))]};
   const mine={lotkeysContributionUser:sender};
   media('extra-'+sender,'personal',pics[2],mine);
@@ -79,48 +82,36 @@ async function fixture(account){
 }
 // Supply approved synthetic history only for the Pine sample, never to the app.
 const originalSnapshot=LotKeysDirectory.snapshot;
-// Offline Galaxy preview only. A customer folder contains profile files only.
-// Sender media and Facebook opt-in remain in the personalized gallery.
-function sampleFolder(label,items){
+// The private standalone file has no Drive access. Only show synthetic approved documents.
+function sampleDocuments(items){
   const dialog=document.createElement('dialog');
   dialog.className='lk-sample-files';
-  dialog.setAttribute('aria-label',label);
+  dialog.setAttribute('aria-label','Documents');
   dialog.style.cssText='color:#173b36;background:#fff;border:0;border-radius:17px;padding:18px;width:min(86vw,520px);max-height:80dvh;overflow:auto;box-sizing:border-box';
-  const urls=[];
   const add=(tag,value='')=>{
     const el=document.createElement(tag);el.textContent=value;dialog.append(el);return el;
   };
   const close=add('button','Close');
   close.style.cssText='float:right;padding:10px 14px;border:0;color:white;background:#164f46;border-radius:10px';
   close.onclick=()=>dialog.close();
-  add('strong',label).style.cssText='font:700 21px/40px system-ui';
+  add('strong','Documents').style.cssText='font:700 21px/40px system-ui';
   add('p','DEMO-12 · View only · Sample files').style.cssText='color:#536d69;font:14px system-ui';
-  if(label==='Documents'){
-    add('h3','Sample inspection summary');
+  for(const item of items){
+    add('h3',item.title);
     add('p','2024 Honda CR-V Sport');
     add('p','This example shows where an approved inspection document opens. It contains no real inspection results.');
   }
-  dialog.onclose=()=>{for(const url of urls)URL.revokeObjectURL(url);dialog.remove()};
+  dialog.onclose=()=>dialog.remove();
   document.body.append(dialog);dialog.showModal();
-  for(const item of items){
-    const el=add(label==='Photos'?'img':'video');
-    el.style.cssText='width:100%;border-radius:10px;margin:6px 0';
-    if(label==='Photos')el.alt='Vehicle photo '+(items.indexOf(item)+1);
-    else{el.controls=true;el.playsInline=true}
-    item.load().then(blob=>{
-      if(!dialog.open)return;
-      const url=URL.createObjectURL(blob);urls.push(url);el.src=url;
-    }).catch(()=>{if(dialog.open){el.remove();add('p','File unavailable.')}});
-  }
 }
 LotKeysDirectory.snapshot=(auth,vehicle,store,media,include)=>{
   const page=originalSnapshot(auth,vehicle,store,media,include,
     auth.store==='pine'?{status:'approved',vehicleId:vehicle.id,reportUrl:vehicle.carfaxUrl,conflict:false,
       oneOwner:true,noAccidentsReported:true}:null);
-  if(typeof pilot==='undefined' && auth.store==='pine'){
-    const profile=LotKeysDirectory.compose({scope:media.scope,profiles:media.profiles});
-    page.folders={photos:()=>sampleFolder('Photos',profile.photos),
-      videos:()=>sampleFolder('Videos',profile.videos),documents:()=>sampleFolder('Documents',[])};
+  if(typeof pilot==='undefined'){
+    const docs=data.files.filter(f=>f.parents.includes(vehicle.drive.documentsFolderId));
+    if(docs.length && docs.every(f=>f.vehicle===vehicle.id && f.store===auth.store &&
+        f.trashed===false && f.approved===true))page.documents=()=>sampleDocuments(docs);
   }
   return page;
 };
