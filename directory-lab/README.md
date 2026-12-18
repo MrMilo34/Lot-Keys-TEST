@@ -2,6 +2,29 @@
 
 Base TEST 0.9.5.57 at 96801cf9f2620e318040099a759d7ad8e6bf628b. This draft keeps the .57 metadata. Android remains .46. No merge, deployment, Google configuration change, live access change or migration. To discard the draft keep TEST main as it is.
 
+## Private storage pass .57 DIR.4
+
+This source-only pass continues [DIR.3](https://github.com/MrMilo34/Lot-Keys-TEST/commit/3b734e3d5b7cc9ae5db797aef65a59010784eeef). TEST main remains `96801cf9f2620e318040099a759d7ad8e6bf628b`. The private phone file below remains DIR.3. No site, Android, processor, Store or permission changes. Revert this pass on the draft to return to DIR.3.
+
+### Verified destination and audience
+
+- In `index.html`, `generateVehicleInfoDirectory` writes `Vehicle Info Directory.pdf` directly under `v.drive.sharedFolderId`. Android `DirectoryFinalizer.java` uses the reserved shared ID. The processor's `lkGenerateDirectoryPdf_` uses that same vehicle field. The intended sibling is `Vehicle Info Directory.html`. The administrative spreadsheet in the profile and the Documents subfolder are separate.
+- The existing web sync can call `setAnyoneReader(shared.id)`. The processor's `lkEnsureOfficialStructure_` requests anyone-reader access as well. A dealer's actual inherited permissions were **not** inspected. Treat any Shared folder as potentially public. Never persist a salesperson's prepared page there.
+- `resolveDirectoryPdf` keeps the PDF writer's existing candidate selection. The private HTML adapter additionally requires the recorded PDF ID, correct MIME type, role and vehicle, unique match and exact Store → Inventory → profile → Shared → PDF parent chain. It recognizes web appProperties and processor properties. Conflicting or incomplete metadata, including name-only legacy folders, blocks the HTML operation. It never repairs or deletes a PDF.
+- Only PDF-approved common Store and vehicle text, an approved listing and report link, and the saved address can enter the static file. No sender identity, More or Facebook content, private media, Drive folder links, scripts or alerts. Skip on unverified audiences, extra readers, broad public access without explicit approval or unregistered same-name files. Two authorized staff resolve one common file. No personal HTML file is overwritten.
+
+### Evidence and release gate
+
+`node --test tests/vehicle-html.test.js` exercises the web PDF writer and private archive with synthetic Drive metadata, a mocked transaction and fake writes. Six tests passed, including missing and conflicting IDs, unknown and expanded access, repeated saves, content changes, cross-Store isolation, sender changes and unconfirmed completion. All 566 Node tests passed, eight inline scripts parsed, and diff checks passed. No authenticated Drive or physical device test.
+
+The web sync supplies **no archive writer**. The private harness injects `directory-lab/vehicle-html.js` only in tests. Before live enablement, an authorized Store-side writer must verify current entitlement, complete effective permissions, the approved common projection bound to the PDF revision, and a trusted common-file registry. Serialize by Store and vehicle, recheck identity, audience and versions at commit, and verify the file and bytes before acknowledging. Reconcile unknown outcomes before retry. The simulated transaction is a required adapter contract, not a claim about Drive atomicity. Ensure equivalent finalization for deferred Android and processor jobs before claiming coverage for every vehicle.
+
+### Customer delivery remains separate
+
+[Google retired Drive web hosting](https://workspaceupdates.googleblog.com/2016/07/reminder-turn-down-of-google-drive-web.html). Never copy a Drive preview, download or local URL as a customer Directory link. Proposed first-party path on the LotKeys domain is `/d/{opaque-share-id}`. An authenticated issuer must bind the Store, vehicle, signed-in sender and permitted media snapshot server-side, support expiry and revocation, and serve only the customer page and approved media. Keep private IDs and tokens out of third-party requests. No route was deployed.
+
+Acceptance requires opening a fresh link on a second signed-out phone in Chrome and Safari without LotKeys, Google sign-in, Drive UI, installation or download prompts. Confirm immediate inline HTML, playable video and gallery, correct sender after forwarding, no staff actions or folder URLs, and denial after revocation or expiry. Only a verified issuer and successful clipboard write can produce a Copy success message.
+
 ## Private integrated pass .57 DIR.3
 
 [Draft PR #33](https://github.com/MrMilo34/Lot-Keys-TEST/pull/33) continues from `1de2eae87a0a7b5169a9819d92786084e9bd9b2a`. The served TEST index matched main `96801cf9f2620e318040099a759d7ad8e6bf628b` (Git blob `9c26070e15758f71278eb3917902514ca32b896f`), with version 0.9.5.57 / 095057. DIR.3 identifies only the private artifact. No production, Pages, Android .46, persisted data, settings, cache version or permissions change. To roll back this pass, retain the earlier draft revision. No installation or data reset is necessary.
