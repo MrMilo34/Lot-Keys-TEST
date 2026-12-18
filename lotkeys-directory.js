@@ -353,17 +353,19 @@
     try{
       const {origin,issue,current}=service;
       const host=new URL(origin);
-      if(!request.vehicle || host.protocol!=='https:' || origin!==host.origin || host.port ||
+      const local=service.simulation===true && root.location?.origin===origin &&
+        /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
+      if(!request.vehicle || (!local && (host.protocol!=='https:' || origin!==host.origin || host.port ||
         !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host.hostname) ||
-        /(^|\.)(localhost|local|invalid|test|internal|example|example\.(com|net|org)|google\.com)$/i.test(host.hostname) ||
+        /(^|\.)(localhost|local|invalid|test|internal|example|example\.(com|net|org)|google\.com)$/i.test(host.hostname))) ||
         current()!==true)throw Error();
       const receipt=await issue({vehicle:request.vehicle,includeFacebook:request.includeFacebook===true});
       // The adapter must verify the server receipt against the original authenticated
       // context and this exact request. Never accept a redirect or arbitrary URL.
-      if(!receipt || receipt.ready!==true || !/^[A-Za-z0-9_-]{43}$/.test(receipt.token) ||
+      if(!receipt || receipt.ready!==true || !/^(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})$/.test(receipt.token) ||
         typeof receipt.token!=='string' || service.matches(receipt,request)!==true || current()!==true)throw Error();
       await write(origin+'/d/'+receipt.token);
-      return 'Vehicle Directory link copied.';
+      return local?'Local test link copied. This computer only.': 'Vehicle Directory link copied.';
     }catch{return 'Could not copy a verified Directory link. Preview only.'}
   }
   function customerPage(dialog){
@@ -385,7 +387,7 @@
     };
     page.showModal();
   }
-  function preview(info,existing,openPdf,loadMedia,includeFacebook=false,copy=false,copyPdf=null,vehicle=''){
+  function preview(info,existing,openPdf,loadMedia,includeFacebook=false,copy=false,copyPdf=null,vehicle='',issuer=null){
     const dialog=document.createElement('dialog');
     dialog.className='lk-dialog';
     dialog.innerHTML='<form method="dialog"><strong>Directory preview</strong><button>Close</button></form><small role="status">Checking shareable media…</small><article></article>';
@@ -415,7 +417,8 @@
       }
       if(!dialog.open)return;
       stop=render(dialog.querySelector('article'),info,media.videos,null,media.photos);
-      status.textContent=copy?await copyDirectory(null,{vehicle,includeFacebook}):'Private preview only. No customer link or alerts.';
+      const service=copy && issuer?issuer(dialog,status):null;
+      status.textContent=copy?await copyDirectory(service,{vehicle,includeFacebook}):'Private preview only. No customer link or alerts.';
       const view=document.createElement('button');
       view.type='button';view.className='lk-view';view.textContent='View customer page';
       view.onclick=()=>customerPage(dialog);status.after(view);

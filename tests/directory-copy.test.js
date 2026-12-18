@@ -26,3 +26,17 @@ test('injected host contract sends only vehicle and FB choice and waits for clip
   assert.equal(value,service.origin+'/d/'+receipt.token);
   assert.match(await copyDirectory(adapter,request,async()=>{throw Error('Clipboard denied')}),/Could not copy/);
 });
+test('short pilot token copies only through the configured HTTPS issuer, never a live-to-loopback substitution',async()=>{
+  const small={token:'z'.repeat(22),ready:true};
+  const stage={...service,origin:'https://directory-test.lot-keys.ca',issue:async()=>small,matches:r=>r===small};
+  const values=[];
+  await copyDirectory(stage,request,url=>values.push(url));
+  await copyDirectory({...stage,origin:'http://127.0.0.1:5000',simulation:true},request,url=>values.push(url));
+  await copyDirectory(null,request,url=>values.push(url));
+  assert.deepEqual(values,[stage.origin+'/d/'+small.token]);
+});
+test('pilot startup rejects production and unapproved hosts before starting a listener',async()=>{
+  const {start}=require('../directory-lab/pilot.cjs');
+  for(const origin of ['https://lot-keys.ca','https://mrmilo34.github.io','https://unrelated.invalid'])
+    await assert.rejects(start({origin}),/Unapproved origin/);
+});

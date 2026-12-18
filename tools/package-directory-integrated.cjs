@@ -3,14 +3,14 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const read=path=>fs.readFileSync(path,'utf8');
-const original=read(process.argv[2]);
-if(crypto.createHash('sha256').update(original).digest('hex')!=='d849b6921cd37c200fbc7f3783093b57bdf2f64f9f86cef0618d0dfe687f9050')throw Error('Expected approved artwork and fixtures');
+function bundle(original,pilot=null){
+if(!pilot && crypto.createHash('sha256').update(original).digest('hex')!=='d849b6921cd37c200fbc7f3783093b57bdf2f64f9f86cef0618d0dfe687f9050')throw Error('Expected approved artwork and fixtures');
 function slice(s,start,end){
   const a=s.indexOf(start),b=s.indexOf(end,a);
   if(a<0||b<a)throw Error('Missing '+start);
   return s.slice(a,b);
 }
-const assets=slice(original,'<script type="application/json" id="clips">','<template id="lk-civic"')+
+const assets=pilot?'<script type="application/json" id="clips">'+JSON.stringify(pilot.clips)+'</script>'+read('directory-lab/civic-map.html'):slice(original,'<script type="application/json" id="clips">','<template id="lk-civic"')+
   slice(original,'<template id="lk-civic"','</template>')+'</template>';
 const html=read('index.html'),app=slice(html,'const App = (()=>{','  return {boot}');
 function fn(s,name){
@@ -29,7 +29,7 @@ const source=[
   slice(app,'  const $=','  // DriveSync'),
   ...declarations,...functions,fn(html,'comparisonContext'),fn(html,'workspaceIdsForAccount'),
   slice(html,'  async function directoryIdentity()','  async function syncListingAssets('),
-  slice(read('directory-lab/sample.js'),'function sample(','const clips='),
+  pilot?'const pilot='+JSON.stringify(pilot)+';\n'+read('directory-lab/pilot-staff.js'):slice(read('directory-lab/sample.js'),'function sample(','const clips='),
   read('directory-lab/integrated-fixture.js')
 ].join('\n');
 const scripts=[read('lotkeys-listing-storage.js'),read('lotkeys-directory.js'),'(async()=>{\n'+source+'\n})()'];
@@ -46,4 +46,12 @@ const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta nam
   '</style></head>'+shell+assets+js+'</body></html>';
 if(/apps\.googleusercontent\.com|AIza[\w-]{30}|BEGIN PRIVATE|<script[^>]+src=/i.test(page))throw Error('Unexpected configuration');
 const output=page.replaceAll('./assets/lotkeys-default-logo.png','data:image/png;base64,'+fs.readFileSync('assets/lotkeys-default-logo.png').toString('base64'));
-fs.writeFileSync(process.argv[3],output);
+if(!pilot)return output;
+return output.replace("connect-src 'none'","connect-src 'self'")
+  .replaceAll('.57 DIR.3','.57 DIR.5')
+  .replace('Hosting, folders and sync are offline.','Temporary pilot links only. Folders and sync are offline.')
+  .replaceAll('Private preview only · hosting unavailable. No link will be copied.', 'Synthetic pilot · temporary link · expires in 30 minutes.')
+  .replace('Private test · only verified shareable listing photos qualify. No live link.', 'Synthetic pilot · includes verified listing photos.');
+}
+if(require.main===module)fs.writeFileSync(process.argv[3],bundle(read(process.argv[2])));
+module.exports={bundle};

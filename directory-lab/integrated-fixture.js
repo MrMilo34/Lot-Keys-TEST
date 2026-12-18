@@ -93,7 +93,7 @@ window.open=offline;
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a,[role=button],input,select,label');
   if(!target)return;
-  if(!target.closest('a') && target.closest('.open-vehicle,#account,#inventory-page-search,#inventory-sort,.filter-check,#modal .close,#copy-directory-link,#open-directory-link,#directory-fb-option,#view-my-more-media,.lk-gallery,.lk-customer,.lk-dialog button:not(.lk-pdf)'))return;
+  if(!target.closest('a') && target.closest('.open-vehicle,#account,#inventory-page-search,#inventory-sort,.filter-check,#modal .close,#copy-directory-link,#open-directory-link,#directory-fb-option,#view-my-more-media,.lk-gallery,.lk-customer,.lk-dialog button:not(.lk-pdf),#issued-links button'))return;
   if(target.textContent.trim()==='Open Vehicle Listing Photos'||target.id==='open-share')return;
   e.preventDefault();e.stopImmediatePropagation();offline();
 },true);
@@ -106,5 +106,10 @@ async function start(){
   $('#store-name').textContent=data.store.storeName;$('#page-title').textContent='Inventory';
   await renderVehicles();select.disabled=false;
 }
-$('#account').onchange=start;
+if(typeof pilot!=='undefined'){
+  $('#account').value=pilot.account;
+  const preview=LotKeysDirectory.preview;
+  LotKeysDirectory.preview=(...args)=>preview(...args,privateIssuer);
+}else $('#account').onchange=start;
 await start();
+if(typeof pilot!=='undefined')$('#account').disabled=true;
