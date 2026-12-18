@@ -1,4 +1,35 @@
-# LotKeys Directory • DIR.5 HTTP pilot and promotion record
+# LotKeys Directory • Private pilot and promotion record
+
+## DIR.6 • Private Drive-reference rehearsal
+
+[Draft #33](https://github.com/MrMilo34/Lot-Keys-TEST/pull/33) continues DIR.5 `d088bfd2bda7ff4d35cf7d47d9ab788d40f87b4c`. That commit is the previous private pilot checkpoint. TEST main stays at `96801cf9f2620e318040099a759d7ad8e6bf628b` (0.9.5.57 / 095057). No change to production .50, Android .46, Drive, PDFs, DNS, customer links, hosting or notifications.
+
+### Reproduce locally
+
+Use the checkout at the DIR.6 commit recorded at the top of PR #33. Run from the repository root with the DIR.5 prerequisites below, OpenSSL and Playwright browsers. The HTTPS test generates a one-day loopback certificate in memory. The test contexts accept that local certificate. Never use this configuration on a public listener. Use an empty private output folder for optional screenshots.
+
+```sh
+node --test tests/*.test.js
+CHROMIUM=/path/to/chromium node tests/directory-pilot.cjs
+CHROMIUM=/path/to/chromium LK_WEBKIT=1 LK_SHOTS=/path/to/private-output node tests/directory-drive.cjs
+```
+
+The last command intercepts every external request. It substitutes a synthetic cross-origin player only at the two exact fixture file-preview endpoints. It never contacts Google. The ordinary local CLI below continues to use DIR.5 sample bytes. The new Drive adapter is injected only by the private test. No production issuer or live metadata adapter is installed.
+
+### Scope and evidence
+
+- The Chromium staff test signs in with a disposable synthetic session, opens Inventory → DEMO-12 → Copy Vehicle Directory Link and reads the real browser clipboard with permission. The signed-out mobile tests use 390 × 844 contexts in Chromium 149.0.7827.0 and WebKit 26.5. Both decoded the synthetic WebM frames, advanced playback time with a real video element inside the fixture, switched to the second clip, stopped the frame for photos and reopened it. No top-level navigation, popup, download or external traffic. Playback was programmatically started muted in the synthetic frame. This does not establish a human tap, audible playback, Google playback or notification events.
+- A registered Store, vehicle, sender and file revision must pass existing selection checks and an explicit approval check. The server retains per-file references. Before each frame mount the server rechecks token lifetime, access, visibility, revision, file type and sender. A missing, stale or unverified clip yields no file ID. The guest gets only the allowed file identifier via the token-scoped endpoint. The viewer constructs the fixed HTTPS Drive file preview path with no referrer, no popup or top navigation permission and no folder link. The reference path never calls the video byte loader or serves the video through LotKeys. Test-only footage is generated locally.
+- The current fixture omits real dealer and report destinations from the guest. Staff preview assertions cover the individual listing URL, CARFAX, directions and PDF controls. The existing DIR.5 browser test passed independently. FB opt-in, changed approval, revoked references, missing clips and a different sender were tested. All 571 Node tests passed. No physical Galaxy or iPhone, mobile network, hosted clone or actual signed-out Google playback was verified.
+- Public sample candidates from the [focus-peaking test project](https://github.com/ashwithamary/focus-peaking-application) and [H5P public video example](https://h5p.org/node/1376784) returned HTTP 401 from this environment at the file-preview endpoint. Neither was used in the pilot. This does not establish whether the cause was the file permission or the test network.
+
+### Remaining acceptance check
+
+Use a single approved non-customer sample already on Drive that plays through its file-specific preview in a clean signed-out browser. Never widen sharing. Validate its existing reader permissions, actual file type, ID, revision and authorized synthetic vehicle binding. Supply that verified record from a trusted test resolver on loopback. Remove the synthetic frame interception only for that approved sample and necessary player resources. Confirm within the Directory that tapping Play produces moving video and advancing time, with no sign-in, download, top navigation or Drive handoff. Recheck gallery controls and revocation. Require a separate approved HTTPS staging rehearsal on signed-out Galaxy and iPhone over cellular before off-device acceptance.
+
+An already public Drive file ID is visible to the guest. LotKeys revocation prevents future resolution through LotKeys but cannot revoke an exposed Google URL, stop an already loaded player or recall cached bytes. Drive can impose viewing limits, processing delays and [third-party cookie requirements](https://support.google.com/drive/answer/2423694?hl=en). A successful frame load cannot prove playback. A Google error inside a cross-origin frame may be unreadable to LotKeys. The viewer retains the vehicle information and photos without silently switching to another hosting service.
+
+## Earlier DIR.5 HTTP pilot and promotion record
 
 Private synthetic test built from draft #33 DIR.4 `da573f6462d8e767778d77dc9b2b4fb91553473a`. No public service, new APK, Google access, notifications or release. TEST main is still .57. The old DIR.3 standalone remains offline.
 

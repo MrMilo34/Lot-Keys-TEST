@@ -189,6 +189,36 @@
     signal.addEventListener('abort',()=>{album?.close();urls.forEach(u=>URL.revokeObjectURL(u))},{once:true});
     return ()=>sync(selected);
   }
+  // A cross-origin frame cannot reliably tell us that playback started.
+  // Removing it also stops audio if the user chooses photos or another clip.
+  function drivePlayer(movie,items,add,signal){
+    const holder=add('div','',movie,'lk-drive-player');
+    const note=add('p','',movie,'lk-note');
+    let generation=0,index=0;
+    function pause(){generation++;holder.replaceChildren()}
+    async function show(i){
+      pause();index=i;
+      const turn=generation;
+      note.textContent='Checking video access…';
+      try{
+        const file=await items[i].driveFile();
+        if(signal.aborted || turn!==generation)return;
+        if(typeof file!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(file))throw Error();
+        const frame=document.createElement('iframe');
+        frame.title='Walk-around video '+(i+1);
+        frame.referrerPolicy='no-referrer';
+        frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+        frame.allow='fullscreen';frame.allowFullscreen=true;
+        frame.src='https://drive.google.com/file/d/'+file+'/preview';
+        holder.append(frame);
+        note.textContent='If the video won’t play here, you can still view the vehicle details below.';
+      }catch{
+        if(!signal.aborted && turn===generation)note.textContent='Video unavailable. The vehicle details are still below.';
+      }
+    }
+    signal.addEventListener('abort',pause,{once:true});
+    return {pause,show,resume:()=>show(index)};
+  }
   function simpleDevice(width){return width<650?'small screen':width<1050?'medium screen':'large screen'}
   function render(el,info,videoUrl='',notify=null,items=[]){
     el.replaceChildren();el.className='lk-page';
@@ -230,8 +260,12 @@
     const videos=(Array.isArray(videoUrl)?videoUrl:[videoUrl]).filter(Boolean);
     const movie=add('div','',main),photos=add('div','',main,'lk-photos-area');
     movie.hidden=!videos.length;photos.hidden=!!videos.length || !items.length;
-    let video=null;
-    if(videos.length){
+    let video=null,switchClip;
+    if(videos.length && videos.every(item=>typeof item?.driveFile==='function')){
+      video=drivePlayer(movie,videos,add,abort.signal);
+      switchClip=video.show;
+      switchClip(0);
+    }else if(videos.length){
       video=add('video','',movie);
       video.preload='metadata';video.playsInline=true;video.controls=true;
       const play=add('button','▶   Play walkaround',movie);
@@ -248,7 +282,10 @@
       },options);
       const problem=add('p','Video unavailable. The vehicle details are still below.',movie);problem.hidden=true;
       video.addEventListener('error',()=>{play.hidden=true;problem.hidden=false},options);
-      let active=0;
+      switchClip=i=>{
+        video.pause();intent=false;started=false;problem.hidden=true;play.hidden=false;
+        play.textContent='▶   Play walkaround';source(i);
+      };
       let generation=0,owned='';
       async function source(index){
         const request=++generation,item=videos[index];
@@ -266,14 +303,18 @@
       const signalEnded=()=>abort.signal.aborted;
       abort.signal.addEventListener('abort',()=>{if(owned)URL.revokeObjectURL(owned)});
       source(0);
+      abort.signal.addEventListener('abort',()=>{video.pause();video.removeAttribute('src');video.load()});
+    }
+    {
+      let active=0;
       if(videos.length>1){
         const row=add('div','',movie,'lk-switch'),prev=add('button','‹',row);
         const strip=add('div','',row,'lk-thumbs'),next=add('button','›',row);
         prev.setAttribute('aria-label','Previous video');next.setAttribute('aria-label','Next video');
         function select(i){
           if(i!==active){
-            video.pause();active=i;intent=false;started=false;
-            problem.hidden=true;play.hidden=false;play.textContent='▶   Play walkaround';source(i);
+            active=i;
+            switchClip(i);
           }
           prev.disabled=i===0;next.disabled=i===videos.length-1;
           Array.from(strip.children).forEach((b,n)=>b.setAttribute('aria-current',String(n===i)));
@@ -282,9 +323,6 @@
         videos.forEach((url,i)=>{add('button','Video '+(i+1),strip).onclick=()=>select(i)});
         prev.onclick=()=>select(active-1);next.onclick=()=>select(active+1);select(0);
       }
-      abort.signal.addEventListener('abort',()=>{video.pause();video.removeAttribute('src');video.load()});
-    }
-    {
       const nav=add('nav','',main);
       let gallery;
       abort.signal.addEventListener('abort',()=>gallery?.abort());
@@ -301,7 +339,7 @@
           video.pause();movie.hidden=!movie.hidden;photos.hidden=!movie.hidden;
           button.textContent=movie.hidden?'View Video':'View Photos';
           button.setAttribute('aria-label',button.textContent);
-          if(movie.hidden)reveal();
+          if(movie.hidden)reveal();else video.resume?.();
         };
       }
       setPhotos(items);
@@ -354,7 +392,7 @@
       const {origin,issue,current}=service;
       const host=new URL(origin);
       const local=service.simulation===true && root.location?.origin===origin &&
-        /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
+        /^https?:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
       if(!request.vehicle || (!local && (host.protocol!=='https:' || origin!==host.origin || host.port ||
         !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host.hostname) ||
         /(^|\.)(localhost|local|invalid|test|internal|example|example\.(com|net|org)|google\.com)$/i.test(host.hostname))) ||

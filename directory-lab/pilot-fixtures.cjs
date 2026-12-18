@@ -29,13 +29,14 @@ function media(){
 }
 // Execute the same account, personal-listing and media checks as the staff build.
 // The code is exclusively from the pinned checkout. No request data becomes code.
-function resolveFixture(){
+function resolveFixture(drive=null){
   const html=read('index.html'),adapter=read('directory-lab/integrated-fixture.js');
   const lines=html.split('\n');
   const code=['(async()=>{',...['comparisonContext','workspaceIdsForAccount'].map(n=>lines.find(l=>l.includes('function '+n+'('))),
     html.slice(html.indexOf('  async function directoryIdentity()'),html.indexOf('  async function syncListingAssets(')),
     adapter.slice(adapter.indexOf('const FOLDER_MIME'),adapter.indexOf('// Supply approved synthetic history')),
     'data=await fixture(account);',
+    'if(bindSample)bindSample(data);',
     'const v=data.vehicles.find(x=>x.id===vehicle);if(!v)throw Error();',
     'const scope=await comparisonContext();',
     'if(include && !await existingListingPhotos(v.id,data.user.userName))throw Error();',
@@ -43,8 +44,13 @@ function resolveFixture(){
     'return {result,scope};})()'].join('\n');
   const script=new vm.Script(code);
   return async(account,assets,vehicle,include)=>{
-    const {scope,result}=await script.runInNewContext({window:{LotKeysDirectory:directory,LotKeysListingStorage:storage},
-      account,vehicle,include,clips:assets.clips,Blob,atob,sample:async i=>new Blob([Buffer.from(assets.photos[i],'base64')],{type:'image/png'})});
+    const rows=new WeakMap();
+    const scoped=drive?{snapshot(session,v,store,media,...rest){
+      for(const row of [...media.profiles,...media.extras])if(row.kind==='video')rows.set(row.load,row);
+      return directory.snapshot(session,v,store,media,...rest);
+    }}:directory;
+    const {scope,result}=await script.runInNewContext({window:{LotKeysDirectory:scoped,LotKeysListingStorage:storage},
+      bindSample:drive?.bindSample,account,vehicle,include,clips:assets.clips,Blob,atob,sample:async i=>new Blob([Buffer.from(assets.photos[i],'base64')],{type:'image/png'})});
     // This pilot has no real dealership listing or CARFAX destination.
     const info={...result.info,links:[],report:'',badges:[]};
     const load=async item=>{
@@ -52,7 +58,18 @@ function resolveFixture(){
       if(!['image/png','video/webm'].includes(blob.type)||!blob.size)throw Error();
       return {type:blob.type,body:Buffer.from(await blob.arrayBuffer())};
     };
-    const p=await Promise.all(result.photos.map(load)),v=await Promise.all(result.videos.map(load));
+    const p=await Promise.all(result.photos.map(load));
+    if(drive){
+      // Reference mode is exclusive. No video loads, upload, relay or silent byte fallback.
+      const refs=[];
+      for(const item of result.videos){
+        const ref=require('./pilot-drive.cjs').reference(drive.lookup,scope,vehicle,rows.get(item.load),item.more);
+        if(ref && await ref())refs.push(ref);
+      }
+      return {store:scope.store,subject:scope.sub,vehicle,p,v:[],refs,
+        details:{info,photos:result.photos.map(item=>item.more),videos:refs.length,drive:true}};
+    }
+    const v=await Promise.all(result.videos.map(load));
     if(!p.length||!v.length)throw Error();
     return {store:scope.store,subject:scope.sub,vehicle,p,v,
       details:{info,photos:result.photos.map(item=>item.more),videos:v.length}};

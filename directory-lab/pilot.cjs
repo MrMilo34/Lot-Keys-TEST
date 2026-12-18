@@ -45,10 +45,11 @@ async function body(req){
   for await(const chunk of req){value+=chunk;if(value.length>768)throw Error()}
   return value;
 }
-async function start({port=0,origin='',now=Date.now}={}){
+async function start({port=0,origin='',now=Date.now,drive=null,tls=null}={}){
+  if(origin && (drive||tls))throw Error('Drive rehearsal is loopback only');
   if(origin && origin!==stage)throw Error('Unapproved origin');
   if(origin && !port)throw Error('Set a fixed loopback port behind the isolated HTTPS proxy');
-  const assets=media(),resolve=resolveFixture(),shell=publicShell();
+  const assets=media(),resolve=resolveFixture(drive),shell=publicShell();
   const codes=new Map(),sessions=new Map(),shares=new Map();
   const ttl=30*60*1000,invites={};
   for(const account of sampleAccounts){
@@ -59,7 +60,8 @@ async function start({port=0,origin='',now=Date.now}={}){
     for(const table of [codes,sessions,shares])for(const [id,x] of table)if(x.until<=now())table.delete(id);
   }
   const timer=setInterval(purge,30000);timer.unref();
-  const server=http.createServer({requestTimeout:10000,headersTimeout:8000},async(req,res)=>{
+  const transport=tls?require('node:https'):http;
+  const server=transport.createServer({...tls,requestTimeout:10000,headersTimeout:8000},async(req,res)=>{
     const path=req.url,method=req.method,get=method==='GET'||method==='HEAD';
     const staff=path.startsWith('/staff/');
     res.setHeader('Referrer-Policy',staff?'same-origin':'no-referrer');
@@ -69,7 +71,7 @@ async function start({port=0,origin='',now=Date.now}={}){
     res.setHeader('Cross-Origin-Resource-Policy','same-origin');
     res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' "+(staff?"'unsafe-inline'":"")+
-      "; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      (drive && !staff?"; frame-src https://drive.google.com/file/d/":"")+"; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const send=(status,value='',mime='text/html; charset=utf-8')=>{res.writeHead(status,{'Content-Type':mime});res.end(value)};
     const json=(status,data)=>send(status,JSON.stringify(data),'application/json');
     const gone=()=>send(404,missing);
@@ -85,7 +87,7 @@ async function start({port=0,origin='',now=Date.now}={}){
           codes.delete(code);sessions.delete(sid);
           const id=token();
           sessions.set(id,{account:invite.account,binding:token(),until:now()+3600000});
-          res.setHeader('Set-Cookie','lkPilot='+id+'; HttpOnly; SameSite=Strict; Path=/staff/; Max-Age=3600'+(origin===stage?'; Secure':''));
+          res.setHeader('Set-Cookie','lkPilot='+id+'; HttpOnly; SameSite=Strict; Path=/staff/; Max-Age=3600'+(origin===stage||tls?'; Secure':''));
           res.setHeader('Location','/staff/');return send(303);
         }
         if(path==='/staff/'&&get){
@@ -120,19 +122,25 @@ async function start({port=0,origin='',now=Date.now}={}){
       if(!get)return gone();
       if(path==='/viewer.js')return send(200,shell.js,'text/javascript');
       if(path==='/page.css')return send(200,shell.css,'text/css');
-      const m=/^\/d\/([\w-]{22})(?:\/(details|status|[pv]\/[0-9]))?$/.exec(path);
+      const m=/^\/d\/([\w-]{22})(?:\/(details|status|[pve]\/[0-9]))?$/.exec(path);
       const entry=m && shares.get(m[1]);
       if(!entry || entry.until<=now())return gone();
       if(!m[2])return send(200,shell.html);
       if(m[2]==='status')return send(204);
       if(m[2]==='details')return json(200,{...entry.details,remaining:entry.until-now()});
+      if(m[2][0]==='e'){
+        const ref=entry.refs?.[Number(m[2][2])];
+        const file=ref && await ref();
+        if(!file || shares.get(m[1])!==entry || entry.until<=now())return gone();
+        return json(200,{file});
+      }
       const item=entry[m[2][0]][Number(m[2][2])];
       return item?bytes(req,res,item):gone();
     }catch{return send(400)}
   });
   server.on('close',()=>{clearInterval(timer);sessions.clear();codes.clear();shares.clear()});
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',ok)});
-  if(!origin)origin='http://127.0.0.1:'+server.address().port;
+  if(!origin)origin=(tls?'https':'http')+'://127.0.0.1:'+server.address().port;
   return {server,origin,invites};
 }
 module.exports={start};

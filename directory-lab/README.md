@@ -2,6 +2,10 @@
 
 Base TEST 0.9.5.57 at 96801cf9f2620e318040099a759d7ad8e6bf628b. This draft keeps the .57 metadata. Android remains .46. No merge, deployment, Google configuration change, live access change or migration. To discard the draft keep TEST main as it is.
 
+## Private Drive reference .57 DIR.6
+
+[Reproduce the HTTPS viewer test and review its limits](PILOT.md). The cross-origin video player was simulated in Chromium and WebKit. Live Google playback is pending.
+
 ## Private HTTP pilot .57 DIR.5
 
 [Run the synthetic pilot and review the deployment and rollback record](PILOT.md). Only the isolated pilot issues temporary links. The ordinary app remains unhosted. No live rollout.

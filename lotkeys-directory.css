@@ -4,6 +4,7 @@
 .lk-page header small{font-size:10px;letter-spacing:.13em;text-align:right}
 .lk-page section{padding:6%}.lk-page h1{line-height:1.08;margin:6px 0 10px;font-size:clamp(26px,5vw,35px);letter-spacing:-.03em}
 .lk-page p{color:#52656a;margin:4px 0 14px}.lk-page .lk-by{color:var(--lk-ink);font-size:14px;font-weight:650}
+.lk-drive-player iframe{display:block;width:100%;aspect-ratio:16/9;background:#101f20;border:0;border-radius:12px}.lk-drive-player:empty{display:none}
 .lk-page .lk-note{font-size:12px}.lk-page video{display:block;width:100%;max-height:53vh;aspect-ratio:16/9;background:#101f20;border-radius:12px;object-fit:contain}
 .lk-page button,.lk-dialog form button{cursor:pointer;font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 16px;color:white;background:var(--lk-ink,#174434)}
 .lk-page button{margin:10px 0;width:100%}.lk-page button[hidden]{display:none}

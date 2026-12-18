@@ -15,8 +15,14 @@
     const data=await (await read('details')).json();
     document.title=data.info.title+' · '+data.info.dealer;
     const photos=data.photos.map((more,i)=>({more,load:async()=>(await read('p/'+i)).blob()}));
-    const videos=Array.from({length:data.videos},(_,i)=>base+'/v/'+i);
+    const videos=Array.from({length:data.videos},(_,i)=>data.drive?
+      {driveFile:async()=>(await (await read('e/'+i)).json()).file}:base+'/v/'+i);
     stop=window.renderDirectory(target,data.info,videos,null,photos);
+    if(data.drive && !videos.length){
+      const note=document.createElement('p');note.className='lk-note';
+      note.textContent='Video unavailable. No approved clip was found.';
+      target.querySelector('section nav').before(note);
+    }
     timer=setTimeout(unavailable,data.remaining);
     const check=async()=>{try{await read('status')}catch{unavailable()}};
     window.addEventListener('pageshow',e=>{if(e.persisted)check()});
