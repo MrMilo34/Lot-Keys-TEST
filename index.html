@@ -1793,9 +1793,29 @@ const DriveSync = (() => {
     }catch(err){console.warn('Could not read LotKeys.json',err);return false;}
   }
   async function refreshStoreDirectory(existingStructure=null){return readStoreAccess(existingStructure||await structure())}
-  async function syncStoreConfig(existingStructure=null){
+  async function directoryOwner(s,scope){
+    const reject=()=>{throw Error('Active Admin Level 2 access is required for this Store.')};
+    if(!scope.store || s.rootId!==scope.store || !scope.account || Number(await setting('currentUserAdminLevel',0))!==2)reject();
+    const identity=await getGoogleIdentity();
+    if(identity.email!==scope.account || (scope.sub && scope.sub!==identity.sub))reject();
+    const file=await findChildByAppProperty(scope.store,'lotkeysRole','storeAccess')||await findChildByName(scope.store,'Store Access.json');
+    if(!file?.id)reject();
+    const access=JSON.parse(await (await fetchFileBlob(file.id,true,{timeoutMs:8000})).text());
+    if(access.storeFolderId!==scope.store || !Array.isArray(access.accessUsers))reject();
+    const matches=access.accessUsers.filter(u=>u.googleSub ? u.googleSub===identity.sub :
+      String(u.email||'').trim().toLowerCase()===identity.email);
+    if(matches.length!==1 || matches[0].status!=='active' || Number(matches[0].adminLevel)!==2)reject();
+    const current=await comparisonContext();
+    if(['store','account','epoch'].some(k=>scope[k]!==current[k]) || current.sub!==identity.sub)reject();
+  }
+  async function syncStoreConfig(existingStructure=null,ownerEdit=null){
     const s=existingStructure||await structure();const c=await config();
     const adminLevel=Number(await setting('currentUserAdminLevel',0))||0;if(adminLevel<1||s.rootWritable===false||!s.adminId)return null;
+    const editScope=ownerEdit?await comparisonContext():null;
+    if(ownerEdit){
+      if(ownerEdit.store!==s.rootId || ownerEdit.account!==editScope.account)throw Error('Reopen Store settings.');
+      await directoryOwner(s,editScope);
+    }
     let users=normalizeStoreUsers(await setting('storeUsers',[]));if(!Array.isArray(users))users=[];
     const _mh=await setting('monthlyContributionHistory',[]),monthlyHistory=(Array.isArray(_mh)?_mh:[]).filter(x=>x&&x.monthKey&&Array.isArray(x.standings)).slice().sort((a,b)=>Number(b.monthEnd||0)-Number(a.monthEnd||0)),monthlyReveal=await setting('monthlyReveal',null),revealSettings=normalizeRevealSettings(await setting('monthlyRevealSettings',{}));let managementUpdates=normalizeManagementUpdates(await setting('managementUpdates',{}));const awardDefinitions=Array.isArray(await setting('lotkeysAwardDefinitionsV1',[]))?await setting('lotkeysAwardDefinitionsV1',[]):[],awardNominations=Array.isArray(await setting('lotkeysAwardNominationsV1',[]))?await setting('lotkeysAwardNominationsV1',[]):[],developerAccess=Array.isArray(await setting('lotkeysDeveloperAccessV1',[]))?await setting('lotkeysDeveloperAccessV1',[]):[],specialAudit=Array.isArray(await setting('lotkeysSpecialAwardAuditV1',[]))?await setting('lotkeysSpecialAwardAuditV1',[]):[],celebrationEvents=Array.isArray(await setting('lotkeysDeveloperCelebrationEventsV1',[]))?await setting('lotkeysDeveloperCelebrationEventsV1',[]):[];const data={schemaVersion:15,app:'LotKeys',storeName:c.storeName,storeCode:String(await setting('storeCode','')||''),branding:await storeLogoMetadata(s),directory:{address:c.directoryStoreAddress,directionsUrl:c.directoryDirectionsUrl,templateFileId:await setting('directoryTemplateFileId','')},controls:{publicShareEnabled:!!c.publicShareEnabled,originalListingMandatory:!!c.originalListingMandatory},users,userReports:Array.isArray(await setting('storeUserReports',[]))?await setting('storeUserReports',[]):[],managementUpdates,awards:{schemaVersion:2,definitions:awardDefinitions,nominations:awardNominations,developerAccess,specialAudit,celebrationEvents:celebrationEvents.slice(-500)},topContributors:{history:monthlyHistory,reveal:monthlyReveal||null,revealSettings},updatedAt:new Date().toISOString()};
     data.postingLocations=Array.isArray(await setting('storePostingLocations',[]))?await setting('storePostingLocations',[]):[];
@@ -1805,12 +1825,35 @@ const DriveSync = (() => {
     data.controls.platformInfoDriveFileUrl=String(await setting('lotkeysPlatformInfoDriveFileUrl','')||'');
     data.controls.platformInfoUpdatedAt=String(await setting('lotkeysPlatformInfoUpdatedAt','')||'');
     let fileId=await setting('storeConfigFileId','');let found=null;
-    if(fileId){try{found=await driveGet(fileId,'id,name,webViewLink,appProperties')}catch{fileId='';}}
+    if(fileId){
+      try{
+        found=await driveGet(fileId,'id,name,webViewLink,appProperties,parents,trashed');
+        if(found.trashed || !found.parents?.includes(s.adminId))fileId='';
+      }catch(err){if(err.status!==404)throw err;fileId=''}
+    }
     if(!fileId){found=await findChildByAppProperty(s.adminId,'lotkeysRole','storeConfig');fileId=found?.id||'';}
     if(!fileId){found=await findChildByName(s.adminId,'LotKeys.json');fileId=found?.id||'';}
     if(!fileId){found=await findChildByName(s.adminId,'LotKeys Store Config.json');fileId=found?.id||'';}
+    if(ownerEdit && !fileId)throw Error('Sync the existing Store configuration before editing.');
     if(fileId && (!found || found.name!=='LotKeys.json')) await patchMetadata(fileId,{name:'LotKeys.json',appProperties:{lotkeysRole:'storeConfig'}}).catch(()=>{});
-    if(fileId){try{const remote=JSON.parse(await (await fetchFileBlob(fileId)).text());if(Array.isArray(remote.users)){const merged=new Map(remote.users.map(u=>[(u.googleSub||String(u.email||'').toLowerCase()||String(u.userName||'').toLowerCase()),u]));for(const u of users)merged.set(u.googleSub||String(u.email||'').toLowerCase()||String(u.userName||'').toLowerCase(),u);users=[...merged.values()];data.users=users;await setSetting('storeUsers',users);}if(remote.managementUpdates!==undefined){managementUpdates=mergeManagementUpdates(managementUpdates,remote.managementUpdates||{});data.managementUpdates=managementUpdates;await setSetting('managementUpdates',managementUpdates);}if(Array.isArray(remote.awards?.nominations)){const nominations=new Map(remote.awards.nominations.map(x=>[String(x.id||''),x]));for(const x of data.awards.nominations)nominations.set(String(x.id||''),x);data.awards.nominations=[...nominations.values()].filter(x=>x.id);await setSetting('lotkeysAwardNominationsV1',data.awards.nominations);}if(Array.isArray(remote.awards?.celebrationEvents)){const events=new Map(remote.awards.celebrationEvents.map(x=>[String(x.id||''),x]));for(const x of data.awards.celebrationEvents)events.set(String(x.id||''),x);data.awards.celebrationEvents=[...events.values()].filter(x=>x.id).slice(-500);await setSetting('lotkeysDeveloperCelebrationEventsV1',data.awards.celebrationEvents);}if(Array.isArray(remote.awards?.specialAudit)){const audit=new Map(remote.awards.specialAudit.map(x=>[String(x.id||''),x]));for(const x of data.awards.specialAudit)audit.set(String(x.id||''),x);data.awards.specialAudit=[...audit.values()].filter(x=>x.id).slice(-2000);await setSetting('lotkeysSpecialAwardAuditV1',data.awards.specialAudit);}if(remote.processor&&typeof remote.processor==='object')data.processor=remote.processor}catch{}}
+    if(fileId){
+      const remote=JSON.parse(await (await fetchFileBlob(fileId)).text());
+      if(remote.app!=='LotKeys' || (remote.storeFolderId && remote.storeFolderId!==s.rootId))throw Error('Cannot verify Store settings.');
+      const saved=remote.directory||{};
+      // Normal administration syncs preserve the saved owner fields, even with stale local settings.
+      data.storeName=remote.storeName??c.storeName;
+      data.directory={...saved,templateFileId:data.directory.templateFileId||saved.templateFileId||''};
+      if(ownerEdit){
+        data.storeName=ownerEdit.name;
+        data.directory.address=ownerEdit.address;
+        data.directory.directionsUrl=ownerEdit.directions;
+        data.storeCode=ownerEdit.code;
+        data.controls.publicShareEnabled=ownerEdit.share;
+        data.controls.originalListingMandatory=ownerEdit.mandatory;
+      }
+      if(Array.isArray(remote.users)){const merged=new Map(remote.users.map(u=>[(u.googleSub||String(u.email||'').toLowerCase()||String(u.userName||'').toLowerCase()),u]));for(const u of users)merged.set(u.googleSub||String(u.email||'').toLowerCase()||String(u.userName||'').toLowerCase(),u);users=[...merged.values()];data.users=users;await setSetting('storeUsers',users);}if(remote.managementUpdates!==undefined){managementUpdates=mergeManagementUpdates(managementUpdates,remote.managementUpdates||{});data.managementUpdates=managementUpdates;await setSetting('managementUpdates',managementUpdates);}if(Array.isArray(remote.awards?.nominations)){const nominations=new Map(remote.awards.nominations.map(x=>[String(x.id||''),x]));for(const x of data.awards.nominations)nominations.set(String(x.id||''),x);data.awards.nominations=[...nominations.values()].filter(x=>x.id);await setSetting('lotkeysAwardNominationsV1',data.awards.nominations);}if(Array.isArray(remote.awards?.celebrationEvents)){const events=new Map(remote.awards.celebrationEvents.map(x=>[String(x.id||''),x]));for(const x of data.awards.celebrationEvents)events.set(String(x.id||''),x);data.awards.celebrationEvents=[...events.values()].filter(x=>x.id).slice(-500);await setSetting('lotkeysDeveloperCelebrationEventsV1',data.awards.celebrationEvents);}if(Array.isArray(remote.awards?.specialAudit)){const audit=new Map(remote.awards.specialAudit.map(x=>[String(x.id||''),x]));for(const x of data.awards.specialAudit)audit.set(String(x.id||''),x);data.awards.specialAudit=[...audit.values()].filter(x=>x.id).slice(-2000);await setSetting('lotkeysSpecialAwardAuditV1',data.awards.specialAudit);}if(remote.processor&&typeof remote.processor==='object')data.processor=remote.processor;
+    }
+    if(ownerEdit)await directoryOwner(s,editScope);
     const f=await upsertJson({fileId,name:'LotKeys.json',parentId:s.adminId,data,appProperties:{lotkeysRole:'storeConfig'}});
     await setSetting('storeConfigFileId',f.id);
     try{
@@ -1820,8 +1863,16 @@ const DriveSync = (() => {
       const accessUsers=users.map(u=>({userName:String(u.userName||''),email:String(u.email||'').trim().toLowerCase(),googleSub:String(u.googleSub||''),profileDisplayName:String(u.profileDisplayName||u.userName||''),adminLevel:Math.max(0,Math.min(2,Number(u.adminLevel)||0)),role:Number(u.adminLevel)>0?'admin':'user',status:String(u.status||'active'),permissions:lotKeysDefaultUserPermissions(u.permissions||{}),drive:workspaceIdsForAccount(u)}));
       let rootAccess=await findChildByAppProperty(s.rootId,'lotkeysRole','storeAccess');if(!rootAccess)rootAccess=await findChildByName(s.rootId,'Store Access.json');let previousAccess={};if(rootAccess){try{previousAccess=JSON.parse(await(await fetchFileBlob(rootAccess.id)).text())}catch{previousAccess={}}}publicUsers=mergePublicDirectoryRows(publicUsers,previousAccess.publicUsers);
       const processor=previousAccess.processor&&typeof previousAccess.processor==='object'?previousAccess.processor:null;
-      const accessData={schemaVersion:9,app:'LotKeys',recordType:'storeAccess',storeName:c.storeName,storeCode:String(await setting('storeCode','')||''),storeFolderId:s.rootId,branding:data.branding,directory:data.directory,controls:data.controls,postingLocations:data.postingLocations,accessUsers,publicUsers,managementUpdates,awards:{schemaVersion:2,definitions:awardDefinitions,developerAccess,celebrationEvents:data.awards.celebrationEvents},topContributors:{history:monthlyHistory,reveal:monthlyReveal||null,revealSettings},...(processor?{processor}:{}),updatedAt:new Date().toISOString()};await upsertJson({fileId:rootAccess?.id||'',name:'Store Access.json',parentId:s.rootId,data:accessData,appProperties:{lotkeysRole:'storeAccess'},properties:{lotkeysRole:'storeAccess'}});let userAccess=await findChildByAppProperty(s.usersId,'lotkeysRole','storeAccess');if(!userAccess)userAccess=await findChildByName(s.usersId,'Store Access.json');await upsertJson({fileId:userAccess?.id||'',name:'Store Access.json',parentId:s.usersId,data:accessData,appProperties:{lotkeysRole:'storeAccess'},properties:{lotkeysRole:'storeAccess'}})
-    }catch(e){console.warn('Could not refresh Store Access / Approved Users files',e)}return f;
+      const accessData={schemaVersion:9,app:'LotKeys',recordType:'storeAccess',storeName:data.storeName,storeCode:String(await setting('storeCode','')||''),storeFolderId:s.rootId,branding:data.branding,directory:data.directory,controls:data.controls,postingLocations:data.postingLocations,accessUsers,publicUsers,managementUpdates,awards:{schemaVersion:2,definitions:awardDefinitions,developerAccess,celebrationEvents:data.awards.celebrationEvents},topContributors:{history:monthlyHistory,reveal:monthlyReveal||null,revealSettings},...(processor?{processor}:{}),updatedAt:new Date().toISOString()};await upsertJson({fileId:rootAccess?.id||'',name:'Store Access.json',parentId:s.rootId,data:accessData,appProperties:{lotkeysRole:'storeAccess'},properties:{lotkeysRole:'storeAccess'}});let userAccess=await findChildByAppProperty(s.usersId,'lotkeysRole','storeAccess');if(!userAccess)userAccess=await findChildByName(s.usersId,'Store Access.json');await upsertJson({fileId:userAccess?.id||'',name:'Store Access.json',parentId:s.usersId,data:accessData,appProperties:{lotkeysRole:'storeAccess'},properties:{lotkeysRole:'storeAccess'}})
+    }catch(e){if(ownerEdit)throw Error('Store configuration saved, but staff access did not refresh. Sync before retrying.');console.warn('Could not refresh Store Access / Approved Users files',e)}
+    if(ownerEdit){
+      const now=await comparisonContext();
+      if(now.store!==editScope.store || now.account!==editScope.account || now.epoch!==editScope.epoch)throw Error('Store changed during save.');
+      for(const [key,value] of Object.entries({directoryStoreAddress:data.directory.address,directoryDirectionsUrl:data.directory.directionsUrl,
+        storeName:data.storeName,storeCode:data.storeCode,publicShareEnabled:data.controls.publicShareEnabled,
+        originalListingMandatory:data.controls.originalListingMandatory}))await setSetting(key,value);
+    }
+    return f;
   }
 
   async function ensureApprovedUserWorkspace(account,existingStructure=null){
@@ -3178,6 +3229,67 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     ]);
     return {email:email.toLowerCase(),user,store,root,tree,deleted};
   }
+  // Read-only. Do not call workspace provisioning or setAnyoneReader for a preview.
+  async function directoryPhotos(vehicle,scope,sender){
+    const s=await setting('driveStoreStructure',null);
+    const current=async()=>{
+      const now=await comparisonContext();
+      if(!connected() || !scope.account || !scope.store || s?.rootId!==scope.store ||
+        String(s.workspaceEmail||'').toLowerCase()!==scope.account || !sender || s.userName!==sender ||
+        (await setting('userName',''))!==sender || !await setting('publicShareEnabled',false) ||
+        Object.keys(scope).some(k=>now[k]!==scope[k]))throw Error('Photo access changed');
+    };
+    await current();
+    const id=String(vehicle.id||''),d=vehicle.drive||{},profiles=[],extras=[];
+    const result={profiles,extras,scope:{vehicle:id,store:scope.store,sender:scope.account}};
+    if(!id || !d.profileFolderId || !s.inventoryId)return result;
+    const fields='id,name,mimeType,parents,trashed,appProperties,properties,md5Checksum,ownedByMe,permissions(type,role,deleted)';
+    const children=parent=>listFiles("'"+qEscape(parent)+"' in parents and trashed = false",'files('+fields+')');
+    const parentOk=(f,p)=>f?.trashed===false && f.parents?.includes(p);
+    const props=f=>({...f.properties,...f.appProperties});
+    const folder=async(parent,key,value)=>{
+      const matches=(await children(parent)).filter(f=>parentOk(f,parent)&&f.mimeType===FOLDER_MIME &&
+        props(f)[key]===value && (!props(f).lotkeysVehicleId||props(f).lotkeysVehicleId===id));
+      return matches.length===1?matches[0].id:'';
+    };
+    const eligible=(f,parent,more)=>parentOk(f,parent) && /^image\/(jpeg|png|webp|avif|gif)$/i.test(f.mimeType) &&
+      f.md5Checksum && props(f).lotkeysVehicleId===id && props(f).lotkeysAssetKind==='photo' &&
+      f.permissions?.some(p=>!p.deleted && p.type==='anyone' && p.role==='reader') &&
+      (!more || (f.ownedByMe===true && props(f).lotkeysContributionUser===sender));
+    const row=(file,parent,more)=>({
+      store:scope.store,vehicle:id,id:file.id,name:file.name,hash:file.md5Checksum,public:true,owner:more?scope.account:'',
+      load:async()=>{
+        await current();
+        const check=await driveGet(file.id,fields);
+        if(!eligible(check,parent,more)||check.md5Checksum!==file.md5Checksum)throw Error('Photo changed');
+        const blob=await fetchFileBlob(file.id,true,{timeoutMs:20000});
+        await current();
+        if(!blob || !blob.size || !blob.type.startsWith('image/'))throw Error('Invalid photo');
+        return blob;
+      }
+    });
+    const profile=await driveGet(d.profileFolderId,fields);
+    if(!parentOk(profile,s.inventoryId)||props(profile).lotkeysVehicleId!==id)return result;
+    if(d.sharedFolderId && d.photosFolderId && !vehicle.shareWarning &&
+      await folder(profile.id,'lotkeysVehicleShared',id)===d.sharedFolderId &&
+      await folder(d.sharedFolderId,'lotkeysVehiclePhotos',id)===d.photosFolderId){
+      const rows=(await children(d.photosFolderId)).filter(f=>eligible(f,d.photosFolderId,false));
+      for(const item of vehicle.photos||[]){
+        const file=rows.find(f=>f.id===item.driveFileId);
+        if(file)profiles.push(row(file,d.photosFolderId,false));
+      }
+    }
+    if(s.moreId){
+      try{
+        const group=await folder(s.moreId,'lotkeysMoreVehicleId',id);
+        const media=group && await folder(group,'lotkeysRole','moreClientMedia');
+        const photos=media && await folder(media,'lotkeysRole','morePhotos');
+        if(photos)for(const f of await children(photos))if(eligible(f,photos,true))extras.push(row(f,photos,true));
+      }catch{extras.length=0}
+    }
+    await current();
+    return result;
+  }
   async function existingListingPhotos(vehicle,expectedUser){
     const scope=await listingPhotoScope();
     if(!connected() || scope.user!==expectedUser)return null;
@@ -3440,7 +3552,7 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     const s=await setting('driveStoreStructure',null);if(s?.rootId)await readStoreAccess(s).catch(error=>console.warn('Store directory status refresh deferred',error));const mode=s?.rootWritable===false?'Viewer Inventory + writable personal workspace':'Administration';return {ok:true,level:'good',message:`Connected to ${root.name||'Store'} · ${mode} ✓`,identity,root};
   }
   async function getStatus(){ const c=await config();const s=await setting('driveStoreStructure',null);return {isHttps:isHttps(),configured:!!c.clientId,hasPickerConfig:!!(c.apiKey&&c.projectNumber),connected:connected(),storeFolderId:c.storeFolderId,storeFolderName:c.storeFolderName,structure:s}; }
-  return {nativeTransferReceipts:()=>Object.values(readLightweightRows(VEHICLE_SYNC_STATE_STORAGE)).map(row=>row.drive?.nativeTransfer).filter(Boolean),comparisonContext,getVhcBusinessName,saveVhcBusinessName,listVehicleDocuments,readVhcDriveReport,loadComparisonReport,saveComparisonReport,recoverAuthorizationAfter401,authorize,renewAuthorization,renewPairingAuthorization,apiClientRequest,disconnect,connected,ready,restoreSessionAuthorization,getGoogleIdentity,bootstrapPersonalAccount,chooseStoreFolder,useFolderUrl,choosePersonalAccountLocation,getPersonalAccountStatus,getPersonalProfileRestoreStatus,getDeveloperFilesStatus,ensureDeveloperFilesFolder,publishPlatformInfo,findPersonalAccountPhotoFile,recoverPersonalAccountFolder,deletePersonalDescriptionTemplateFile,ensureStoreStructure,ensureDirectoryTemplate,syncVehicle,syncVehicleState,deleteVehicle,syncListing,deleteListing,reconcileListingVehicleProfiles,syncStoreConfig,loadStoreConfig,readStoreAccess,refreshStoreDirectory,provisionStoreUser,listStoreJoinRequests,resolveStoreJoinRequest,repairStoreAccessModel,applyStoreRoleAccess,queueOwnedVehicleProfile,queueVehicleState,openExistingMoreMedia,existingListingPhotos,listVideoMetadata,getVideoMetadata,refreshVehicleVideoMetadata,refreshInventoryFromDrive,quickRefreshInventoryFromDrive,refreshUserListingsFromDrive,quickRefreshUserListingsFromDrive,adminReadUserListings,hydrateVehicleAssets,getStatus,config,fetchFileBlob,loadPersonalProfile,syncPersonalProfile,syncPersonalPreferences,savePersonalPreferences,syncStoreProfileThumbnail,uploadPersonalCelebrationSound,selectPersonalCelebrationSound,syncStoreCelebrationSound,saveStoreRevealAudio,clearStoreRevealAudio,refreshStoreLogoCache,saveStoreLogo,removeStoreLogo,getStoreLogoDataUrl,uploadManagementUpdateAsset,deleteManagementUpdateAssets,deleteManagementUpdateAsset,saveVehicleContributionRequest,approveVehicleContribution,rejectVehicleContribution,removeVehicleContributionAsset,refreshManagementUpdates,findStoreByCode,connectByStoreCode,createNewStore,clearCurrentStoreSettings,suspendStoreWork,restoreStoreWork,rememberSavedStore,removeSavedStore,healthCheck,pauseActiveUploads,resumeStalledUploads};
+  return {nativeTransferReceipts:()=>Object.values(readLightweightRows(VEHICLE_SYNC_STATE_STORAGE)).map(row=>row.drive?.nativeTransfer).filter(Boolean),comparisonContext,getVhcBusinessName,saveVhcBusinessName,listVehicleDocuments,readVhcDriveReport,loadComparisonReport,saveComparisonReport,recoverAuthorizationAfter401,authorize,renewAuthorization,renewPairingAuthorization,apiClientRequest,disconnect,connected,ready,restoreSessionAuthorization,getGoogleIdentity,bootstrapPersonalAccount,chooseStoreFolder,useFolderUrl,choosePersonalAccountLocation,getPersonalAccountStatus,getPersonalProfileRestoreStatus,getDeveloperFilesStatus,ensureDeveloperFilesFolder,publishPlatformInfo,findPersonalAccountPhotoFile,recoverPersonalAccountFolder,deletePersonalDescriptionTemplateFile,ensureStoreStructure,ensureDirectoryTemplate,syncVehicle,syncVehicleState,deleteVehicle,syncListing,deleteListing,reconcileListingVehicleProfiles,syncStoreConfig,loadStoreConfig,readStoreAccess,refreshStoreDirectory,provisionStoreUser,listStoreJoinRequests,resolveStoreJoinRequest,repairStoreAccessModel,applyStoreRoleAccess,queueOwnedVehicleProfile,queueVehicleState,openExistingMoreMedia,existingListingPhotos,directoryPhotos,listVideoMetadata,getVideoMetadata,refreshVehicleVideoMetadata,refreshInventoryFromDrive,quickRefreshInventoryFromDrive,refreshUserListingsFromDrive,quickRefreshUserListingsFromDrive,adminReadUserListings,hydrateVehicleAssets,getStatus,config,fetchFileBlob,loadPersonalProfile,syncPersonalProfile,syncPersonalPreferences,savePersonalPreferences,syncStoreProfileThumbnail,uploadPersonalCelebrationSound,selectPersonalCelebrationSound,syncStoreCelebrationSound,saveStoreRevealAudio,clearStoreRevealAudio,refreshStoreLogoCache,saveStoreLogo,removeStoreLogo,getStoreLogoDataUrl,uploadManagementUpdateAsset,deleteManagementUpdateAssets,deleteManagementUpdateAsset,saveVehicleContributionRequest,approveVehicleContribution,rejectVehicleContribution,removeVehicleContributionAsset,refreshManagementUpdates,findStoreByCode,connectByStoreCode,createNewStore,clearCurrentStoreSettings,suspendStoreWork,restoreStoreWork,rememberSavedStore,removeSavedStore,healthCheck,pauseActiveUploads,resumeStalledUploads};
 })();
 </script>
 
@@ -4960,6 +5072,7 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
   }
   async function showVehicle(id,{reviewOrigin='vehicles',skipHydration=false,restoreScrollTop=null}={}){
     const openToken=uid('OPEN');modal.dataset.openToken=openToken;
+    const directoryScope=await DriveSync.comparisonContext();
     let v=await DB.get('vehicles',id);if(!v||modal.dataset.openToken!==openToken)return;
     if(modal.dataset.openToken!==openToken)return;
     const viewer=await currentUserRecord(),adminLevel=normalizedAdminLevel(viewer),isAdmin=adminLevel>0,currentUserName=viewer.userName||await setting('userName',''),isRecovery=!!v.recoveryNeeded,isLegacy=!isRecovery&&isLegacyVehicleProfile(v),isCreator=!isRecovery&&!isLegacy&&isVehicleProfileOwner(v,viewer),canOfficialEdit=isAdmin||isCreator,contributionReviewSection=vehicleContributionReviewHtml(v,{isAdmin,userName:currentUserName}),requestMore=contributionFolderLinksForUser(v,viewer).media||'',cachedMore=moreWorkspaceBelongsToViewer(v.moreWorkspace,viewer)&&v.moreWorkspace?.mediaHasContent===true?v.moreWorkspace?.mediaFolderUrl||'':'',knownMore=String(cachedMore||requestMore),moreShareHtml=`<button class="btn primary more-media-button" id="view-my-more-media" type="button" data-more-url="${esc(knownMore)}" ${DriveSync.connected()&&knownMore?'':'disabled'}>Open Your More Media Folder</button>${knownMore?`<button class="btn ghost copy-more-folder" type="button" data-more-url="${esc(knownMore)}" data-more-label="Your More Media Folder">Copy Link</button>`:''}`,canUseListings=await currentUserCan('useListings'),canMarkDeletion=await currentUserCan('markVehicleForDeletion'),openReports=getOpenDeletionRequests(v),myOpenReport=openReports.find(r=>sameUserName(r.reportedByUserName,currentUserName)),pendingDealReviewSection=pendingDealReviewHtml(v,isAdmin);
@@ -4980,10 +5093,13 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
       const openPdf=()=>window.open(v.drive.directoryPdfUrl,'_blank','noopener,noreferrer');
       if(!window.LotKeysDirectory)return openPdf();
       try{
-        const settings=await DriveSync.config();
-        if(!modal.open || modal.dataset.openToken!==openToken || settings.userName!==currentUserName)return;
-        const info=window.LotKeysDirectory.project(v,viewer,settings);
-        window.LotKeysDirectory.preview(info,v.videos?.find(item=>item.blob instanceof Blob)?.blob,openPdf);
+        const [settings,logo]=await Promise.all([DriveSync.config(),DriveSync.getStoreLogoDataUrl()]);
+        const current=await DriveSync.comparisonContext();
+        if(!modal.open || modal.dataset.openToken!==openToken || settings.userName!==currentUserName ||
+          Object.keys(directoryScope).some(key=>directoryScope[key]!==current[key]))return;
+        const info=window.LotKeysDirectory.project(v,viewer,{...settings,logo});
+        window.LotKeysDirectory.preview(info,v.videos?.find(item=>item.blob instanceof Blob)?.blob,openPdf,
+          ()=>DriveSync.directoryPhotos(v,directoryScope,currentUserName));
       }catch{toast('Directory preview unavailable. Your saved Info Sheet is unchanged.')}
     };
     const moreMediaBtn=$('#view-my-more-media');
@@ -5723,7 +5839,19 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
         };
       }
     }
-    if(isOwner&&storeHealthy){const storeLogoInput=$('#store-logo-input');$('#store-logo-upload')?.addEventListener('click',()=>storeLogoInput?.click());if(storeLogoInput)storeLogoInput.onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await DriveSync.saveStoreLogo(file);toast('Store Logo updated ✓');render()}catch(err){alert(err.message||err)}};$('#store-logo-default')?.addEventListener('click',async()=>{if(confirm('Use LotKeys default logo?')){await DriveSync.removeStoreLogo();render()}});$('#save-admin-store-code')?.addEventListener('click',async()=>{const b=$('#save-admin-store-code'),code=String($('#admin-store-code').value||'').trim().toUpperCase();if(code.length<3){toast('Enter a Store Code first.');return}b.disabled=true;b.classList.add('edit-loading');b.innerHTML='<span class="action-spinner edit-spinner"></span><span>Saving…</span>';try{await setSetting('storeCode',code);await DriveSync.syncStoreConfig();b.textContent='Saved ✓';toast('Store Code saved · Store access file updated ✓');setTimeout(()=>renderSettings(),350)}catch(err){b.disabled=false;b.classList.remove('edit-loading');b.textContent='Save Code';alert(err.message||err)}});$('#save-store').onclick=async()=>{await setSetting('storeName',$('#set-store').value.trim());await setSetting('storeCode',$('#admin-store-code').value.trim().toUpperCase());await setSetting('directoryStoreAddress',$('#directory-store-address').value.trim());await setSetting('directoryDirectionsUrl',$('#directory-directions-url').value.trim());await setSetting('publicShareEnabled',$('#public-share')?.checked??publicShare);await setSetting('originalListingMandatory',$('#original-listing-mandatory')?.checked??originalListingMandatory);await DriveSync.syncStoreConfig();toast('Store configuration saved ✓');render()};$('#init-store').onclick=async()=>{if(confirm('Repair Store folders and apply least-privilege access for every Approved User?')){const result=await DriveSync.repairStoreAccessModel();toast(`Store access repaired · ${result.users} users provisioned ✓`)}};$('#pick-store-admin').onclick=async()=>{try{const m=await DriveSync.chooseStoreFolder();$('#set-folder-admin').value=await setting('storeFolderUrl','');toast(`Selected ${m.name}`);renderSettings()}catch(err){if(!/cancel/i.test(err.message))alert(err.message)}};$('#save-google-admin').onclick=async()=>{await setSetting('googleClientId',$('#google-client-admin').value.trim());await setSetting('googleApiKey',$('#google-key-admin').value.trim());await setSetting('googleProjectNumber',$('#google-project-number-admin').value.trim());toast('Google credentials saved')};$('#save-reveal-timing')?.addEventListener('click',async()=>{const build=Number($('#reveal-build-seconds')?.value),fpRaw=String($('#reveal-final-push-seconds')?.value||'').trim();if(!Number.isFinite(build)||build<1||build>60){alert('Build up time must be between 1 and 60 seconds.');return}let fp=null;if(fpRaw!==''){fp=Number(fpRaw);if(!Number.isFinite(fp)||fp<=0||fp>=build){alert(`Final Push must be greater than 0 and less than the ${build} second Build up time, or leave it blank.`);return}}const settings=normalizeRevealSettings(await setting('monthlyRevealSettings',{}));settings.buildUpSeconds=Math.round(build*100)/100;settings.finalPushAtSeconds=fp==null?null:Math.round(fp*100)/100;settings.updatedAt=new Date().toISOString();await setSetting('monthlyRevealSettings',settings);await DriveSync.syncStoreConfig();toast(fp==null?`Reveal timing saved · ${settings.buildUpSeconds}s then podium`:`Reveal timing saved · ${settings.buildUpSeconds}s total · Final Push at ${settings.finalPushAtSeconds}s`);renderSettings()});const buildAudioInput=$('#reveal-build-sound-input'),podiumAudioInput=$('#reveal-podium-sound-input');$('#upload-reveal-build-sound')?.addEventListener('click',()=>buildAudioInput?.click());$('#upload-reveal-podium-sound')?.addEventListener('click',()=>podiumAudioInput?.click());if(buildAudioInput)buildAudioInput.onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const b=$('#upload-reveal-build-sound');b.disabled=true;b.textContent='Uploading…';try{await DriveSync.saveStoreRevealAudio('buildUp',file);toast('Build up Soundtrack saved ✓');renderSettings()}catch(err){b.disabled=false;b.textContent='Upload Build up Soundtrack';alert(err.message||err)}};if(podiumAudioInput)podiumAudioInput.onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const b=$('#upload-reveal-podium-sound');b.disabled=true;b.textContent='Uploading…';try{await DriveSync.saveStoreRevealAudio('reveal',file);toast('Reveal Sound saved ✓');renderSettings()}catch(err){b.disabled=false;b.textContent='Upload Reveal Sound';alert(err.message||err)}};$('#clear-reveal-build-sound')?.addEventListener('click',async()=>{if(!confirm('Use the LotKeys built-in buildup sound instead?'))return;await DriveSync.clearStoreRevealAudio('buildUp');toast('Using built-in buildup sound');renderSettings()});$('#clear-reveal-podium-sound')?.addEventListener('click',async()=>{if(!confirm('Use the LotKeys party-popper reveal sound instead?'))return;await DriveSync.clearStoreRevealAudio('reveal');toast('Using built-in reveal sound');renderSettings()})}
+    if(isOwner&&storeHealthy){const storeLogoInput=$('#store-logo-input');$('#store-logo-upload')?.addEventListener('click',()=>storeLogoInput?.click());if(storeLogoInput)storeLogoInput.onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await DriveSync.saveStoreLogo(file);toast('Store Logo updated ✓');render()}catch(err){alert(err.message||err)}};$('#store-logo-default')?.addEventListener('click',async()=>{if(confirm('Use LotKeys default logo?')){await DriveSync.removeStoreLogo();render()}});$('#save-admin-store-code')?.addEventListener('click',async()=>{const b=$('#save-admin-store-code'),code=String($('#admin-store-code').value||'').trim().toUpperCase();if(code.length<3){toast('Enter a Store Code first.');return}b.disabled=true;b.classList.add('edit-loading');b.innerHTML='<span class="action-spinner edit-spinner"></span><span>Saving…</span>';try{await setSetting('storeCode',code);await DriveSync.syncStoreConfig();b.textContent='Saved ✓';toast('Store Code saved · Store access file updated ✓');setTimeout(()=>renderSettings(),350)}catch(err){b.disabled=false;b.classList.remove('edit-loading');b.textContent='Save Code';alert(err.message||err)}});$('#save-store').onclick=async e=>{
+      const button=e.currentTarget;button.disabled=true;
+      try{
+        const saved=await DriveSync.syncStoreConfig(null,{
+          store:ds.storeFolderId,account:String(accountEmail||'').trim().toLowerCase(),
+          name:$('#set-store').value.trim(),code:$('#admin-store-code').value.trim().toUpperCase(),
+          address:$('#directory-store-address').value.trim(),directions:$('#directory-directions-url').value.trim(),
+          share:$('#public-share')?.checked??publicShare,mandatory:$('#original-listing-mandatory')?.checked??originalListingMandatory
+        });
+        if(!saved)throw Error('Store configuration could not be saved. Check your access.');
+        toast('Store configuration saved ✓');render();
+      }catch(err){alert(err.message||err)}finally{button.disabled=false}
+    };$('#init-store').onclick=async()=>{if(confirm('Repair Store folders and apply least-privilege access for every Approved User?')){const result=await DriveSync.repairStoreAccessModel();toast(`Store access repaired · ${result.users} users provisioned ✓`)}};$('#pick-store-admin').onclick=async()=>{try{const m=await DriveSync.chooseStoreFolder();$('#set-folder-admin').value=await setting('storeFolderUrl','');toast(`Selected ${m.name}`);renderSettings()}catch(err){if(!/cancel/i.test(err.message))alert(err.message)}};$('#save-google-admin').onclick=async()=>{await setSetting('googleClientId',$('#google-client-admin').value.trim());await setSetting('googleApiKey',$('#google-key-admin').value.trim());await setSetting('googleProjectNumber',$('#google-project-number-admin').value.trim());toast('Google credentials saved')};$('#save-reveal-timing')?.addEventListener('click',async()=>{const build=Number($('#reveal-build-seconds')?.value),fpRaw=String($('#reveal-final-push-seconds')?.value||'').trim();if(!Number.isFinite(build)||build<1||build>60){alert('Build up time must be between 1 and 60 seconds.');return}let fp=null;if(fpRaw!==''){fp=Number(fpRaw);if(!Number.isFinite(fp)||fp<=0||fp>=build){alert(`Final Push must be greater than 0 and less than the ${build} second Build up time, or leave it blank.`);return}}const settings=normalizeRevealSettings(await setting('monthlyRevealSettings',{}));settings.buildUpSeconds=Math.round(build*100)/100;settings.finalPushAtSeconds=fp==null?null:Math.round(fp*100)/100;settings.updatedAt=new Date().toISOString();await setSetting('monthlyRevealSettings',settings);await DriveSync.syncStoreConfig();toast(fp==null?`Reveal timing saved · ${settings.buildUpSeconds}s then podium`:`Reveal timing saved · ${settings.buildUpSeconds}s total · Final Push at ${settings.finalPushAtSeconds}s`);renderSettings()});const buildAudioInput=$('#reveal-build-sound-input'),podiumAudioInput=$('#reveal-podium-sound-input');$('#upload-reveal-build-sound')?.addEventListener('click',()=>buildAudioInput?.click());$('#upload-reveal-podium-sound')?.addEventListener('click',()=>podiumAudioInput?.click());if(buildAudioInput)buildAudioInput.onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const b=$('#upload-reveal-build-sound');b.disabled=true;b.textContent='Uploading…';try{await DriveSync.saveStoreRevealAudio('buildUp',file);toast('Build up Soundtrack saved ✓');renderSettings()}catch(err){b.disabled=false;b.textContent='Upload Build up Soundtrack';alert(err.message||err)}};if(podiumAudioInput)podiumAudioInput.onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const b=$('#upload-reveal-podium-sound');b.disabled=true;b.textContent='Uploading…';try{await DriveSync.saveStoreRevealAudio('reveal',file);toast('Reveal Sound saved ✓');renderSettings()}catch(err){b.disabled=false;b.textContent='Upload Reveal Sound';alert(err.message||err)}};$('#clear-reveal-build-sound')?.addEventListener('click',async()=>{if(!confirm('Use the LotKeys built-in buildup sound instead?'))return;await DriveSync.clearStoreRevealAudio('buildUp');toast('Using built-in buildup sound');renderSettings()});$('#clear-reveal-podium-sound')?.addEventListener('click',async()=>{if(!confirm('Use the LotKeys party-popper reveal sound instead?'))return;await DriveSync.clearStoreRevealAudio('reveal');toast('Using built-in reveal sound');renderSettings()})}
     if(isAdmin&&storeHealthy){
       $('#copy-store-invitation')?.addEventListener('click',async()=>{try{await copyText(window.LotKeysStoreRequests.invitation({folderId:ds.storeFolderId,code:storeCode,name:storeName||ds.storeFolderName},location.href),'Store invitation copied')}catch(error){alert(error.message||error)}});
       document.querySelectorAll('.resolve-store-join').forEach(button=>button.addEventListener('click',async()=>{const row=button.closest('.notice'),buttons=row.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);try{const result=await DriveSync.resolveStoreJoinRequest(button.dataset.requestId,button.dataset.action,{rootId:ds.storeFolderId,account:accountEmail});toast(result.status==='approved'?'Store access approved and user workspace ready ✓':'Store access request denied');await renderSettings()}catch(error){alert(error.message||error);await renderSettings()}}));

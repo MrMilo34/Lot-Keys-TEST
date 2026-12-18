@@ -5,8 +5,7 @@ const vehicle={year:2024,make:'Honda',model:'CR-V',trim:'Sport',stock:'DEMO-12',
   originalListingUrl:'https://example.com/vehicle',carfaxUrl:'https://example.com/history'};
 function values(){
   return {vehicle,rep:{profileDisplayName:$('rep').value},store:{storeName:$('store').value,
-    directoryStoreAddress:$('address').value,directoryDirectionsUrl:$('map').value,accent:$('accent').value,
-    actions:[{label:$('label').value,url:$('url').value}]},video:!!$('video').files.length};
+    directoryStoreAddress:$('address').value,accent:$('accent').value},video:!!$('video').files.length};
 }
 let stop=()=>{},blob='',id='',timer;
 function preview(){

@@ -10,7 +10,39 @@
 .lk-page nav,.lk-page footer{margin-top:20px;border-top:1px solid #dce5e2}
 .lk-page a{color:var(--lk-ink);display:flex;gap:5px;justify-content:space-between;padding:14px 0;font-weight:650;text-decoration:none;border-bottom:1px solid #dce5e2}
 .lk-page a:hover{text-decoration:underline}.lk-page footer p{margin:18px 0 0}.lk-page footer a{border:0}
-.lk-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}.lk-tags span{background:#e3f3eb;color:#174434;font-size:13px;border-radius:6px;padding:5px 8px}
 .lk-dialog{width:min(96vw,560px);max-height:90dvh;border:0;border-radius:20px;background:#f0f5f3;padding:16px;overflow:auto;margin:auto}
 .lk-dialog::backdrop{background:#0e253399}.lk-dialog form{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .lk-dialog input{max-width:100%}.lk-dialog>small{display:block;margin:5px 0 14px}
+.lk-page header b{flex:1;min-width:0}.lk-page header small{max-width:36%}
+.lk-page .lk-logo{width:48px;height:48px;border-radius:10px;background:white;object-fit:contain}
+.lk-page .lk-report{gap:6px;align-items:stretch;font-size:12px;text-align:center}
+.lk-page .lk-report>span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.lk-report img{width:100%;max-width:129px;height:43px;object-fit:contain}
+.lk-page footer .lk-address{font-size:15px;font-weight:600;color:#263f41;margin:14px 0 10px}
+.lk-page iframe.lk-map{display:block;width:100%;height:155px;border:0;border-radius:10px;background:#eef3f0}
+.lk-page footer{border:0;margin-top:14px}
+.lk-page footer a{color:white;background:var(--lk-ink);border-radius:10px;justify-content:center;padding:12px;margin:10px 0 0}
+.lk-page a:focus-visible{outline:3px solid #3770ec;outline-offset:3px}
+.lk-page nav:empty{display:none}.lk-page nav .lk-photos{text-align:left;margin:0;padding:14px 0;border-radius:0;background:white;color:var(--lk-ink);border-bottom:1px solid #dce5e2}
+.lk-page .lk-photos::after{content:'›';float:right;font-size:20px;line-height:1}
+.lk-choices{font-size:14px;margin-bottom:8px}.lk-choices label{display:block;padding:8px}.lk-choices input{width:auto}
+.lk-page [hidden],.lk-gallery [hidden]{display:none!important}
+.lk-gallery{background:#0c1d21;color:white;border:0;border-radius:14px;padding:0 0 12px;width:min(96vw,975px);max-width:100%;max-height:97dvh;margin:auto}
+.lk-gallery::backdrop{background:#06121bea}
+.lk-gallery button,.lk-page .lk-frame button,.lk-page .lk-switch button{border:0;margin:0;width:auto;background:#183c3dee;color:white;cursor:pointer;border-radius:10px;font:inherit;padding:10px 14px;min-height:44px}
+.lk-gallery .lk-dismiss{font-size:29px;padding:0 14px;line-height:1;margin:6px}
+.lk-frame{position:relative}
+.lk-frame>button,.lk-page .lk-frame>button{position:absolute;z-index:1;top:50%;transform:translateY(-50%);left:4px;font-size:30px;line-height:1;padding:5px 13px}
+.lk-frame>button:last-child,.lk-page .lk-frame>button:last-child{left:auto;right:4px}
+.lk-gallery button:disabled,.lk-page button:disabled{opacity:.45}
+.lk-slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;background:#0c1d21;border-radius:10px}
+.lk-slides>div,.lk-page .lk-slides>button{color:white;background:#0c1d21;padding:0;scroll-snap-align:start;flex:0 0 100%;min-width:0;height:min(60dvh,600px);display:grid;place-items:center;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+.lk-page .lk-slides>button{height:auto;aspect-ratio:4/3;cursor:zoom-in}
+.lk-slides img{width:100%;height:100%;object-fit:contain}
+.lk-photos-area strong,.lk-gallery strong{display:block;text-align:center;font:600 14px system-ui;padding:8px}
+.lk-thumbs,.lk-switch{display:flex;overflow-x:auto;gap:6px;align-items:center;padding:3px 6px}
+.lk-gallery .lk-thumbs button{width:76px;height:56px;flex-shrink:0;padding:0;overflow:hidden}
+.lk-thumbs img{width:100%;height:100%;object-fit:cover}
+.lk-thumbs [aria-current=true]{outline:3px solid #28ba95;outline-offset:-3px}
+.lk-page .lk-switch{padding:0;justify-content:space-between}.lk-page .lk-switch .lk-thumbs button{flex-shrink:0;font-size:14px}
+.lk-page .lk-switch>button{font-size:24px;padding:3px 12px}

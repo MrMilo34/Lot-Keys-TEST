@@ -23,7 +23,7 @@ function start(){
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-src https://www.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     if(req.headers.host!==host || (method!=='GET' && req.headers.origin!=='http://'+host))return json(403);
     if(method==='GET' && files.has(path)){
       const file=files.get(path);

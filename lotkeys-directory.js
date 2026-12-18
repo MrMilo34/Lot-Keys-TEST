@@ -9,35 +9,151 @@
     }catch{}
     return '';
   }
-  function project(v,rep,store){
+  // Never infer history from an unchecked box, odometer threshold or absence of claims.
+  // A verified caller must supply an independently approved, report-bound summary.
+  function historyBadges(v,report,proof){
+    if(!report || !v.id || !proof || proof.vehicleId!==v.id ||
+       proof.reportUrl!==report || proof.status!=='approved' || proof.conflict!==false)return [];
+    const result=[];
+    if(proof.oneOwner===true && v.carfaxOneOwner!==false)result.push('One Owner');
+    if(proof.noAccidentsReported===true && v.carfaxNoAccidents!==false)result.push('No accidents reported');
+    return result;
+  }
+  function project(v,rep,store,proof=null){
     const mileage=text(v.odometer), number=Number(mileage.replace(/,/g,''));
     const info={
-      dealer:text(store.storeName), address:text(store.directoryStoreAddress),
+      dealer:text(store.storeName),
       rep:text(rep.profileDisplayName || rep.userName),
       title:[v.year,v.make,v.model,v.trim].map(text).filter(Boolean).join(' ') || 'Vehicle details',
       stock:text(v.stock),mileage:mileage && Number.isFinite(number) && number>=0 ?
         number.toLocaleString('en-CA')+' '+(text(v.odometerUnit)||'km'):'',
       accent:/^#[0-9a-f]{6}$/i.test(store.accent)?store.accent:'#14624e',
-      badges:[], links:[],directions:https(store.directoryDirectionsUrl)
+      badges:[],links:[],report:https(v.carfaxUrl),directions:'',map:''
     };
-    for(const [key,label] of [['carfaxOneOwner','One owner'],['carfaxLowKm','Low kilometres'],['carfaxNoAccidents','No reported accidents']]){
-      if(v[key]===true) info.badges.push(label);
+    info.badges=historyBadges(v,info.report,proof);
+    // Generate the map and destination from one saved address. Never infer an origin.
+    const address=typeof store.directoryStoreAddress==='string'?store.directoryStoreAddress.trim():'';
+    info.address=address.length<=320 && !/^(?:n\/?a|unknown|none|null|tbd|-+)$/i.test(address)?address:'';
+    if(info.address){
+      const encoded=encodeURIComponent(info.address);
+      info.directions='https://www.google.com/maps/dir/?api=1&destination='+encoded+'&travelmode=driving&dir_action=navigate';
+      info.map='https://www.google.com/maps?q='+encoded+'&z=15&output=embed';
     }
+    if(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(store.logo||''))info.logo=store.logo;
     const link=(label,url)=>{if(https(url))info.links.push([text(label),https(url)])};
-    link('Vehicle listing',v.originalListingUrl);
-    // Never include contributors' folders or personal links in a customer page.
-    if(store.publicShareEnabled===true && v.drive?.publicShareReady===true && !v.shareWarning){
-      for(const [key,label] of [['photos','Photos'],['videos','Videos'],['documents','Inspections & documents']]){
-        const id=v.drive[key+'FolderId'];
-        if(typeof id==='string' && /^[\w-]+$/.test(id))link(label,'https://drive.google.com/drive/folders/'+id);
-      }
-    }
-    link('CARFAX report',v.carfaxUrl);
-    for(const a of (store.actions||[]).slice(0,6))if(text(a.label))link(a.label,a.url);
+    link('Vehicle Listing',v.originalListingUrl);
+    // Links to Drive folders are not part of the customer projection.
     return info;
   }
+  // Only verified individual image bytes reach this view. Never pass a folder URL.
+  function galleryItems(scope,profiles,extras,include){
+    const out=[],seen=new Set();
+    const eligible=row=>!!(scope.vehicle && scope.store && row.store===scope.store &&
+      row.vehicle===scope.vehicle && row.public===true && row.id && row.hash);
+    const add=(row,more)=>{
+      if(!eligible(row) || seen.has('id:'+row.id) || seen.has('hash:'+row.hash))return;
+      seen.add('id:'+row.id);seen.add('hash:'+row.hash);
+      out.push({more,load:row.load});
+    };
+    for(const row of profiles)add(row,false);
+    for(const row of extras)if(include.has(row.id) && scope.sender && row.owner===scope.sender)add(row,true);
+    return out;
+  }
+
+  function mountGallery(host,items,signal){
+    const cache=new Map(),urls=[];
+    let album=null,selected=0;
+    function get(i){
+      if(!cache.has(i))cache.set(i,Promise.resolve().then(()=>items[i].load()).then(file=>{
+        if(signal.aborted || !(file instanceof Blob) || !/^image\/(jpeg|png|webp|avif|gif)$/i.test(file.type))throw Error();
+        const url=URL.createObjectURL(file);urls.push(url);return url;
+      }));
+      return cache.get(i);
+    }
+    const caption=i=>(items[i].more?'More Photos':'Vehicle photos')+' · '+(i+1)+' / '+items.length;
+    function gallery(el,large){
+      el.innerHTML='<div class="lk-frame"><div class="lk-slides" tabindex="0" role="group" aria-label="Photos"></div><button type="button" aria-label="Previous photo">‹</button><button type="button" aria-label="Next photo">›</button></div><strong aria-live="polite"></strong>';
+      const slides=el.querySelector('.lk-slides'),[prev,next]=el.querySelectorAll('.lk-frame>button');
+      const thumbs=document.createElement('div');thumbs.className='lk-thumbs';
+      if(large)el.append(thumbs);
+      function load(i,thumb=false){
+        const slot=(thumb?thumbs:slides).children[i];
+        if(!slot || slot.dataset.loaded)return;
+        slot.dataset.loaded='1';
+        get(i).then(url=>{
+          if(signal.aborted)return;
+          const image=document.createElement('img');image.src=url;image.alt=thumb?'':caption(i);
+          image.onerror=()=>{slot.textContent=thumb?String(i+1):'Photo unavailable'};
+          slot.replaceChildren(image);
+        }).catch(()=>slot.textContent=thumb?String(i+1):'Photo unavailable');
+      }
+      items.forEach((_,i)=>{
+        const slot=document.createElement(large?'div':'button');
+        if(!large){
+          slot.type='button';slot.setAttribute('aria-label','Enlarge '+caption(i));slot.onclick=()=>expand(i);
+        }else{
+          const small=document.createElement('button');small.type='button';small.textContent=String(i+1);
+          small.setAttribute('aria-label','Show '+caption(i));small.onclick=()=>go(i);thumbs.append(small);
+        }
+        slot.textContent='Loading…';slides.append(slot);
+      });
+      const observer=large && new IntersectionObserver(entries=>{
+        entries.forEach(e=>{if(e.isIntersecting)load(Array.prototype.indexOf.call(thumbs.children,e.target),true)});
+      },{root:thumbs});
+      if(observer)for(const child of thumbs.children)observer.observe(child);
+      let pos=0;
+      function paint(i){
+        pos=i;
+        if(large || !album)selected=i;
+        el.querySelector('strong').textContent=caption(i);
+        prev.hidden=next.hidden=items.length<2;prev.disabled=!i;next.disabled=i===items.length-1;
+        if(large){
+          for(const [n,b] of Array.from(thumbs.children).entries())b.setAttribute('aria-current',String(n===i));
+          thumbs.children[i].scrollIntoView({block:'nearest',inline:'nearest'});
+        }else for(const [n,b] of Array.from(slides.children).entries())b.tabIndex=n===i?0:-1;
+        if(!host.hidden){load(i);load(i+1);load(i-1)}
+      }
+      function go(i){
+        i=Math.max(0,Math.min(items.length-1,i));paint(i);
+        slides.scrollLeft=slides.clientWidth*i;
+      }
+      prev.onclick=()=>go(pos-1);next.onclick=()=>go(pos+1);
+      slides.onscroll=()=>{
+        if(!slides.clientWidth)return;
+        const i=Math.max(0,Math.min(items.length-1,Math.round(slides.scrollLeft/slides.clientWidth)));
+        if(i!==pos)paint(i);
+      };
+      el.onkeydown=e=>{
+        if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+        e.preventDefault();go(pos+(e.key==='ArrowRight'?1:-1));
+        if(!large)slides.children[pos].focus({preventScroll:true});
+      };
+      const resize=new ResizeObserver(()=>{if(slides.clientWidth)go(pos)});
+      resize.observe(slides);
+      function destroy(){resize.disconnect();if(observer)observer.disconnect()}
+      if(large)el.addEventListener('close',destroy,{once:true});
+      else signal.addEventListener('abort',destroy,{once:true});
+      go(selected);
+      return go;
+    }
+    const sync=gallery(host,false);
+    function expand(i){
+      if(album)return;
+      selected=i;
+      const box=document.createElement('dialog');album=box;box.className='lk-gallery';
+      box.setAttribute('aria-label','Enlarged vehicle photos');document.body.append(box);
+      const go=gallery(box,true);
+      const close=document.createElement('button');close.type='button';close.className='lk-dismiss';
+      close.setAttribute('aria-label','Close gallery');close.textContent='×';close.onclick=()=>box.close();
+      box.prepend(close);
+      box.onclose=()=>{album=null;box.remove();if(!signal.aborted){sync(selected);host.querySelector('.lk-slides').children[selected].focus({preventScroll:true})}};
+      box.showModal();go(i);close.focus();
+    }
+    signal.addEventListener('abort',()=>{album?.close();urls.forEach(u=>URL.revokeObjectURL(u))},{once:true});
+    return ()=>sync(selected);
+  }
   function simpleDevice(width){return width<650?'small screen':width<1050?'medium screen':'large screen'}
-  function render(el,info,videoUrl='',notify=null){
+  function render(el,info,videoUrl='',notify=null,items=[]){
     el.replaceChildren();el.className='lk-page';
     el.style.setProperty('--lk-ink',info.accent);
     function add(tag,txt,parent=el,cls=''){
@@ -49,6 +165,10 @@
       add('span','↗',a).setAttribute('aria-hidden','true');
     }
     const top=add('header','');
+    if(info.logo){
+      const logo=add('img','',top,'lk-logo');logo.alt='';logo.src=info.logo;
+      logo.onerror=()=>logo.remove();
+    }
     add('b',info.dealer || 'LotKeys',top);
     add('small','VEHICLE DIRECTORY',top);
     const main=add('section','');
@@ -70,10 +190,14 @@
       if(!seen && document.visibilityState==='visible')timer=setTimeout(opened,1200);
     }
     if(notify)add('p','This page reports opens, video starts and approximate screen size to the sender.',main,'lk-note');
-    if(videoUrl){
-      const video=add('video','',main);
+    const videos=(Array.isArray(videoUrl)?videoUrl:[videoUrl]).filter(Boolean);
+    const movie=add('div','',main),photos=add('div','',main,'lk-photos-area');
+    movie.hidden=!videos.length;photos.hidden=!!videos.length || !items.length;
+    let video=null;
+    if(videos.length){
+      video=add('video','',movie);
       video.preload='metadata';video.playsInline=true;video.controls=true;
-      const play=add('button','▶   Play walkaround',main);
+      const play=add('button','▶   Play walkaround',movie);
       play.type='button';
       let intent=false;
       const arm=()=>{intent=true};
@@ -85,50 +209,143 @@
           started=true;opened();emit('playing');
         }
       },options);
-      video.addEventListener('error',()=>{play.hidden=true;add('p','Video unavailable. The vehicle details are still below.',main)},options);
-      video.src=videoUrl;
+      const problem=add('p','Video unavailable. The vehicle details are still below.',movie);problem.hidden=true;
+      video.addEventListener('error',()=>{play.hidden=true;problem.hidden=false},options);
+      let active=0;
+      video.src=videos[0];
+      if(videos.length>1){
+        const row=add('div','',movie,'lk-switch'),prev=add('button','‹',row);
+        const strip=add('div','',row,'lk-thumbs'),next=add('button','›',row);
+        prev.setAttribute('aria-label','Previous video');next.setAttribute('aria-label','Next video');
+        function select(i){
+          if(i!==active){
+            video.pause();active=i;intent=false;started=false;video.src=videos[i];
+            problem.hidden=true;play.hidden=false;play.textContent='▶   Play walkaround';
+          }
+          prev.disabled=i===0;next.disabled=i===videos.length-1;
+          Array.from(strip.children).forEach((b,n)=>b.setAttribute('aria-current',String(n===i)));
+          strip.scrollLeft=strip.children[i].offsetLeft-strip.offsetLeft;
+        }
+        videos.forEach((url,i)=>{add('button','Video '+(i+1),strip).onclick=()=>select(i)});
+        prev.onclick=()=>select(active-1);next.onclick=()=>select(active+1);select(0);
+      }
       abort.signal.addEventListener('abort',()=>{video.pause();video.removeAttribute('src');video.load()});
     }
-    if(info.badges.length){
-      const badges=add('div','',main,'lk-tags');
-      for(const badge of info.badges)add('span',badge,badges);
-    }
-    if(info.links.length){
+    {
       const nav=add('nav','',main);
+      let gallery;
+      abort.signal.addEventListener('abort',()=>gallery?.abort());
+      function setPhotos(nextItems){
+        gallery?.abort();gallery=new AbortController();
+        nav.querySelector('.lk-photos')?.remove();
+        photos.replaceChildren();photos.hidden=!!video || !nextItems.length;movie.hidden=!video;
+        if(!nextItems.length)return;
+        const reveal=mountGallery(photos,nextItems,gallery.signal);
+        if(!video)return;
+        const button=add('button','View Photos',nav,'lk-photos');
+        button.type='button';button.setAttribute('aria-label',button.textContent);nav.prepend(button);
+        button.onclick=()=>{
+          video.pause();movie.hidden=!movie.hidden;photos.hidden=!movie.hidden;
+          button.textContent=movie.hidden?'View Video':'View Photos';
+          button.setAttribute('aria-label',button.textContent);
+          if(movie.hidden)reveal();
+        };
+      }
+      setPhotos(items);
+      el.setPhotos=setPhotos;
       for(const [label,url] of info.links)link(label,url,nav);
+      if(info.report && !info.badges.length)link('View CARFAX',info.report,nav);
+      if(info.report && info.badges.length){
+        const strip=add('a','',nav,'lk-report');
+        strip.href=info.report;strip.target='_blank';strip.rel='noopener noreferrer';
+        strip.setAttribute('aria-label',['View CARFAX',...info.badges].join(' · '));
+        // The private preview may bundle the original report art. The public draft uses text.
+        const art=(label,key,src)=>{
+          const wrap=add('span','',strip);
+          const embedded=document.getElementById('lk-art-'+key)?.content?.querySelector('img')?.src;
+          if(embedded||src){
+            const image=add('img','',wrap);
+            image.alt='';image.onerror=()=>image.remove();image.src=embedded||src;
+          }
+          add('span',label,wrap);
+        };
+        art('View CARFAX','report','');
+        if(info.badges.includes('One Owner'))art('One Owner','owner','./assets/carfax-one-owner.png');
+        if(info.badges.includes('No accidents reported'))art('No accidents reported','history','./assets/carfax-no-reported-accidents.png');
+      }
     }
-    if(info.address || info.directions){
-      const footer=add('footer','',main);
-      if(info.address)add('p',info.address,footer);
-      if(info.directions)link('Get directions',info.directions,footer);
-    }
+    const footer=add('footer','',main);
+    if(info.address){
+      add('p',info.address,footer,'lk-address');
+      // The private fixture has an offline map for exactly one public sample address.
+      const sample=document.getElementById('lk-civic');
+      if(sample?.dataset.address===info.address)footer.append(sample.content.cloneNode(true));
+      else{
+      const map=add('iframe','',footer,'lk-map');
+      map.title='Map of '+info.address;
+      map.loading='lazy';map.referrerPolicy='no-referrer';
+      map.allow="geolocation 'none'";map.tabIndex=-1;
+      map.src=info.map;
+      }
+      link('Get directions',info.directions,footer);
+    }else add('p','Store address unavailable.',footer,'lk-note');
     if(notify){
       document.addEventListener('visibilitychange',visibility,options);visibility();
     }
-    return ()=>{clearTimeout(timer);abort.abort()};
+    return ()=>{clearTimeout(timer);delete el.setPhotos;abort.abort()};
   }
-  function preview(info,existing,openPdf){
+  function preview(info,existing,openPdf,loadPhotos){
     const dialog=document.createElement('dialog');
     dialog.className='lk-dialog';
-    dialog.innerHTML='<form method="dialog"><strong>Directory preview</strong><button>Close</button></form><label>Optional walkaround <input type="file" accept="video/*"></label><small>Only on this device. No upload or alerts.</small><article></article>';
+    dialog.innerHTML='<form method="dialog"><strong>Directory preview</strong><button>Close</button></form><label>Optional walkaround <input type="file" accept="video/*" multiple></label><small>Only on this device. No upload or alerts.</small><article></article>';
     if(openPdf){
       const button=document.createElement('button');
       button.textContent='Open PDF';button.type='button';button.onclick=openPdf;
       dialog.querySelector('form').prepend(button);
     }
     document.body.append(dialog);
-    let object='',stop=()=>{};
-    const reset=()=>{stop();if(object)URL.revokeObjectURL(object);object=''};
+    let object=[],stop=()=>{},items=[];
+    const choices=addChoices();
+    function addChoices(){
+      const box=document.createElement('div');box.className='lk-choices';
+      dialog.querySelector('article').before(box);return box;
+    }
+    async function choicesForVehicle(){
+      if(!loadPhotos)return;
+      choices.textContent='Checking customer photos…';
+      try{
+        const {scope,profiles,extras}=await loadPhotos();
+        if(!dialog.open)return;
+        const selected=new Set();
+        function refresh(){
+          items=galleryItems(scope,profiles,extras,selected);
+          dialog.querySelector('article').setPhotos(items);
+        }
+        choices.replaceChildren();
+        const details=document.createElement('details'),summary=document.createElement('summary');
+        summary.textContent='Include My More Photos in this preview';details.append(summary);
+        for(const row of extras){
+          if(!galleryItems(scope,profiles,[row],new Set([row.id])).some(item=>item.more))continue;
+          const label=document.createElement('label'),input=document.createElement('input');
+          input.type='checkbox';input.onchange=()=>{if(input.checked)selected.add(row.id);else selected.delete(row.id);refresh()};
+          label.append(input,document.createTextNode(row.name));details.append(label);
+        }
+        if(details.children.length>1)choices.append(details);
+        if(!profiles.length && details.children.length===1)choices.textContent='No verified customer photos available.';
+        refresh();
+      }catch{choices.textContent='Photos could not be verified. Reopen the Directory to try again.'}
+    }
+    const reset=()=>{stop();object.forEach(u=>URL.revokeObjectURL(u));object=[]};
     function update(file){
       reset();
-      if(file instanceof Blob && file.type.startsWith('video/'))object=URL.createObjectURL(file);
-      stop=render(dialog.querySelector('article'),info,object);
+      object=[file].flat().filter(f=>f instanceof Blob && f.type.startsWith('video/')).map(f=>URL.createObjectURL(f));
+      stop=render(dialog.querySelector('article'),info,object,null,items);
     }
     const input=dialog.querySelector('input');
-    input.onchange=()=>update(input.files[0]);
+    input.onchange=()=>update([...input.files]);
     dialog.onclose=()=>{reset();dialog.remove()};
-    update(existing);dialog.showModal();
+    update(existing);dialog.showModal();choicesForVehicle();
   }
-  const api={project,render,preview};
+  const api={project,render,preview,galleryItems};
   if(typeof module==='object')module.exports=api;else root.LotKeysDirectory=api;
 })(globalThis);
