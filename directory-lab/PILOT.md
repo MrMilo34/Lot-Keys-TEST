@@ -1,5 +1,28 @@
 # LotKeys Directory • Private pilot and promotion record
 
+## DIR.8 verification • Sender and document rules for the next private preview
+
+Checked [DIR.8 47ac93db48e69bf2b60dac3f4b6958febec3266a](https://github.com/MrMilo34/Lot-Keys-TEST/commit/47ac93db48e69bf2b60dac3f4b6958febec3266a) on TEST .57 `96801cf9f2620e318040099a759d7ad8e6bf628b`. Review only. This clarification supersedes the earlier PDF-first plan, the three folder buttons and any requirement to render document contents inline.
+
+### Agreed behavior
+
+- Use the authenticated sender’s saved name and the exact Store and vehicle IDs. All authorized senders start with the dealership’s customer-facing vehicle photos, videos and documents. The original creator can continue using the base profile without a separate More folder. Automatically include only the current sender’s customer-facing More photos, videos and documents for this vehicle. Never traverse a colleague’s More folder. Use the existing customer-facing classifications and check scope and visibility without another staff approval step.
+- Keep the existing staff layout and Open Shared Folder. Only the sender’s own matching Facebook listing with eligible photos enables Open Vehicle Listing Photos and Include FB Photos. Start every new share with Facebook off. Never carry consent over from a previous share.
+- Keep photos and video inline. Prefer a single Documents action on the customer HTML when either source contains an eligible document. A combined list can open individual files in Drive if a signed-out buyer can view them. Separate Documents and More Documents actions are acceptable for the first pass only if combining is impractical. Hide empty sources. Never expose a parent folder, a mixed folder, private files, unknown visibility or another sender’s files. Do not expand permissions to make a link work.
+
+### Results and remaining cases
+
+All 573 existing Node tests passed. The shipped synthetic Galaxy example covers Alex and Sam on Pine’s DEMO-12 with different personal media, only Alex’s listing and a shared sample inspection. Lake is a different Store. The examples instantiate separate account fixtures, give both Pine reps More folders and omit More Documents. The HTTPS Drive test uses Alex-bound records and expects Sam to have no videos or documents. That negative check covers isolation only. It does not establish that both senders receive a shared base.
+
+Additional in-memory checks used the existing DEMO-12 profile, actual profile Copy handler, listing resolver, media selection and loader functions with synthetic data. These checks are independent of the 573 tests. No real Store, Drive or browser session was used.
+
+1. With Alex as creator and no More folder, the base yielded two photos and one video. Sam on the same vehicle got those plus Sam’s one photo and one video. Adding distinct listing fixtures for both reps exposed only their own matching listing. Each had three photos and two videos by default, four photos and two videos on opt-in. Recorded folder queries did not enter the other rep’s More or listing library.
+2. **Per-share consent gap.** After that opt-in, pressing Copy again on the same open profile without touching the checkbox still included the Facebook photo. The profile initializes the checkbox once. The next preview should consume that selection for one share and test a fresh Copy without reselecting.
+3. **Document gap.** The app already defines moreDocuments under customer media. A synthetic eligible sender document placed there was never read. The standalone preview displays a base sample only. The HTTPS pilot validates a single profile PDF folder and redirects to that folder. It has no combined file list or sender document resolution. Test base-only, sender-only, both, neither, duplicate, revoked, private, other-rep and mixed contents. Check signed-out file viewing separately.
+4. **Base media compatibility gap.** In a second synthetic check, replacing only the web folder markers with the processor’s lotkeysRole and lotkeysVehicleId properties (processor/Code.gs, official structure) caused the profile photo and video sources to be skipped. The creator with no More then received zero photos and zero videos. Sam saw only personal items, including a duplicate of the front image. The web resolver currently expects lotkeysVehicleShared, lotkeysVehiclePhotos and lotkeysVehicleVideos. Verify both property formats against the exact Store and vehicle hierarchy, without a folder-name fallback. This is a fixture finding, not evidence of a live Store failure.
+
+No app changes, new prompts, permissions, live data, processor changes, deployment or physical-device checks in this audit.
+
 ## DIR.8 • Conditional Documents action
 
 Private revision of DIR.7 `a56e600a7cae353a8b894a43285e508d9012339f` on TEST .57 `96801cf9f2620e318040099a759d7ad8e6bf628b`. This replaces the three folder buttons described below. The existing staff Open Shared Folder action and customer media viewer remain. There is no separate folder heading, Photos folder link or Videos folder link. The guest server also rejects both redundant folder routes. Documents appears after CARFAX only for verified, nonempty, customer-only contents. The private pilot checks at Copy, page load and folder open. If a folder empties after the page opens, the old link is blocked and the button disappears on reload. This pilot supports approved inspection PDFs. The Vehicle Information Sheet stays out of the share flow.
