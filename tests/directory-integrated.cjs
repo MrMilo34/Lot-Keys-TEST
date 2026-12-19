@@ -41,12 +41,14 @@ const {pathToFileURL}=require('node:url');
       assert.equal(await docs.count(),lake?0:1);
       if(!lake){
         await docs.tap();
-        const folder=p.locator('.lk-sample-files');
-        await folder.getByText('Sample inspection summary').waitFor();
-        assert.match(await folder.innerText(),/View only/);
-        assert.deepEqual(await folder.locator('button').allTextContents(),['Close']);
-        await folder.locator('button').tap();
-        await folder.waitFor({state:'detached'});
+        const list=page.locator('.lk-document-list');
+        assert.deepEqual(await list.locator('summary').allTextContents(),['Vehicle document 1','More document 1']);
+        for(const item of await list.locator('summary').all())await item.tap();
+        const text=await list.innerText();
+        assert.match(text,/Dealership inspection summary/);
+        assert.ok(text.includes(sender+' · Additional vehicle notes'));
+        assert.doesNotMatch(text,sender==='Sam Lee'?/Alex Morgan/:/Sam Lee/);
+        await docs.tap();
       }
       if(lake)assert.match(await page.innerText(),/Store address unavailable/);
       else{
@@ -85,6 +87,8 @@ const {pathToFileURL}=require('node:url');
     const alex=await inspect();
     await press('#directory-fb');assert.equal(await p.isChecked('#directory-fb'),true);
     assert.equal(await inspect({count:4}),alex);
+    assert.equal(await p.isChecked('#directory-fb'),false);
+    assert.equal(await inspect(),alex);
     for(const sender of ['sam','other']){
       await press('#modal .close');
       await p.selectOption('#account',sender);

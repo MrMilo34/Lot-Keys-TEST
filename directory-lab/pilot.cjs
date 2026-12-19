@@ -122,21 +122,28 @@ async function start({port=0,origin='',now=Date.now,drive=null,tls=null}={}){
       if(!get)return gone();
       if(path==='/viewer.js')return send(200,shell.js,'text/javascript');
       if(path==='/page.css')return send(200,shell.css,'text/css');
-      const m=/^\/d\/([\w-]{22})(?:\/(details|status|files\/documents|[pve]\/[0-9]))?$/.exec(path);
+      const m=/^\/d\/([\w-]{22})(?:\/(details|status|documents\/(?:0|[1-9]\d{0,4})|[pve]\/[0-9]))?$/.exec(path);
       const entry=m && shares.get(m[1]);
       if(!entry || entry.until<=now())return gone();
       if(!m[2])return send(200,shell.html);
       if(m[2]==='status')return send(204);
       if(m[2]==='details'){
-        // The Documents folder may have emptied or lost approval since Copy.
-        const documents=!!(entry.documents && await entry.documents());
+        // Keep slot numbers stable so a revoked document can never alias another.
+        const documents=[];
+        for(const [slot,doc] of entry.documents.entries()){
+          if(entry.details.drive){
+            if(await doc.ref())documents.push({more:doc.more,slot});
+          }else documents.push({more:doc.more,sample:doc.more?
+            'Sample · '+entry.details.info.rep+' · Additional vehicle notes':'Sample · Dealership inspection summary'});
+        }
         if(shares.get(m[1])!==entry || entry.until<=now())return gone();
         return json(200,{...entry.details,documents,remaining:entry.until-now()});
       }
-      if(m[2]==='files/documents'){
-        const id=entry.documents && await entry.documents();
+      if(m[2].startsWith('documents/')){
+        const doc=entry.documents[Number(m[2].split('/')[1])];
+        const id=entry.details.drive && doc && await doc.ref();
         if(!id || shares.get(m[1])!==entry || entry.until<=now())return gone();
-        res.setHeader('Location','https://drive.google.com/drive/folders/'+id);
+        res.setHeader('Location','https://drive.google.com/file/d/'+id+'/view');
         return send(302);
       }
       if(m[2][0]==='e'){

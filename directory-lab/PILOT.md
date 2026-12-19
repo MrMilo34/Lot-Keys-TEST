@@ -1,5 +1,25 @@
 # LotKeys Directory • Private pilot and promotion record
 
+## DIR.9 • Private sender and document preview
+
+Build .57 DIR.9 continues the [DIR.8 audit](https://github.com/MrMilo34/Lot-Keys-TEST/commit/98a55a5c658f0ff1cdf93d2a1bfd511faf1dcd94) on TEST main `96801cf9f2620e318040099a759d7ad8e6bf628b`. The exact tested Git revision is the DIR.9 source link on [draft #33](https://github.com/MrMilo34/Lot-Keys-TEST/pull/33). The private Galaxy HTML has SHA-256 `34b449e129591c2e56a5cd0faa63052d8d37c0e3f0f6e0f9853b540976a3329e`. The private artwork and packaged HTML stay outside the repository.
+
+### Phone check
+
+Open Inventory → DEMO-12 → Copy Vehicle Directory Link → View customer page. In Alex · Pine and Sam · Pine, the same profile was created by Alex. Each person gets the same two base photos and walk-around, plus their own More photo, video and document. Open Documents and expand each sample to see the shared inspection summary and the selected sender’s notes. Alex has a Facebook listing. Select Include FB Photos, copy, close the preview and copy again. Expect four photos then three. Sam has no listing in this phone sample. Alex · Lake has the same stock number in another Store and no eligible documents. Copy in this standalone preview does not create a real share.
+
+### What changed
+
+- Profile resolution accepts the web markers or the processor’s exact role and vehicle properties under the expected Inventory, profile, Shared and child IDs. Conflicting Store or vehicle tags, wrong parents, duplicates and ambiguous folders fail closed. No name-only lookup. The original creator can share without having More.
+- The single Documents control combines eligible inspection PDFs with only the current sender’s customer-facing More PDFs. Duplicate IDs and revisions are filtered. Personal documents need the authenticated More path, ownership and matching contribution identity. Internal, private, shortcut, other-sender and unknown-access files stay out. Each guest link rechecks the bound item, access and revision before redirecting to an individual Drive file. The pilot no longer offers a folder redirect. A removed item cannot silently resolve to another slot. No second approval UI. Existing staff buttons, legacy PDF generation and storage remain in place.
+- The Copy handler consumes the checkbox synchronously for each share. The tag can preview the pending selection. Existing issued links keep their own selections and original attribution.
+
+### Evidence and limits
+
+All 577 Node tests and changed-script syntax checks passed. The new sender regression uses the real Copy handler on DEMO-12 with both listing owners, a creator without More, combined, base-only, sender-only and absent documents, approval changes, mixed folders and conflicting processor metadata. The mobile Chromium offline test used the actual profile entry point. The local HTTP check used a real browser clipboard and clean guest contexts, confirmed Facebook off/on/off across consecutive shares and checked the previous link. Loopback HTTPS checks in mobile Chromium 149 and WebKit 26.5 verified simulated playback and item-specific redirects, stable slots, revoked access and sender isolation. Google requests were intercepted or redirects inspected without following them. Run the DIR.8 commands below using the DIR.9 source and matching private artwork.
+
+No deployment, hosting, real customer data, account or Drive permission changes. The live server metadata adapter, hosted off-device delivery, actual Google guest document viewing and signed-out inline playback on physical phones remain unverified. Prior Drive playback limitations still apply. Removing a LotKeys share cannot revoke a previously disclosed Drive link.
+
 ## DIR.8 verification • Sender and document rules for the next private preview
 
 Checked [DIR.8 47ac93db48e69bf2b60dac3f4b6958febec3266a](https://github.com/MrMilo34/Lot-Keys-TEST/commit/47ac93db48e69bf2b60dac3f4b6958febec3266a) on TEST .57 `96801cf9f2620e318040099a759d7ad8e6bf628b`. Review only. This clarification supersedes the earlier PDF-first plan, the three folder buttons and any requirement to render document contents inline.

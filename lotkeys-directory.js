@@ -63,7 +63,7 @@
 
   // Scope and de-duplicate before exposing only loaders to the local renderer.
   function compose({scope,profiles=[],extras=[],facebook=[]},includeFacebook=false){
-    const photos=[],videos=[],ids=new Set(),hashes=new Set();
+    const photos=[],videos=[],documents=[],ids=new Set(),hashes=new Set();
     const accept=(row,source)=>{
       if(!scope?.store || !scope.sender || !scope.vehicle || !row?.id || !row.hash ||
          row.store!==scope.store || row.vehicle!==scope.vehicle || row.public!==true ||
@@ -71,15 +71,15 @@
          (source!=='profile' && row.owner!==scope.sender) ||
          (source==='profile' && row.owner && row.owner!==scope.sender) ||
          (source==='facebook' && (includeFacebook!==true || row.kind!=='photo')) ||
-         !['photo','video'].includes(row.kind) || typeof row.load!=='function' ||
+         !['photo','video','document'].includes(row.kind) || typeof row.load!=='function' ||
          ids.has(row.id) || hashes.has(row.hash))return;
       ids.add(row.id);hashes.add(row.hash);
-      (row.kind==='photo'?photos:videos).push({more:source==='more',load:row.load});
+      (row.kind==='photo'?photos:row.kind==='video'?videos:documents).push({more:source==='more',load:row.load});
     };
     profiles.forEach(row=>accept(row,'profile'));
     extras.forEach(row=>accept(row,'more'));
     if(includeFacebook===true)facebook.forEach(row=>accept(row,'facebook'));
-    return {photos,videos};
+    return {photos,videos,documents};
   }
   // Local immutable snapshot. Only a trusted resolver supplies the current session.
   // Never read a sender from a vehicle, recipient, forwarded URL or options.
@@ -89,7 +89,7 @@
        session.subject!==scope.sender || vehicle.id!==scope.vehicle)throw Error('Invalid Directory binding');
     const info=project(vehicle,{profileDisplayName:session.name},store,proof);
     const selected=compose(media,includeFacebook);
-    return {info,photos:selected.photos,videos:selected.videos};
+    return {info,...selected};
   }
   // A local dry run must never put a URL, Store ID or media path on the clipboard.
   async function copySample(media,write=value=>navigator.clipboard.writeText(value)){
@@ -363,16 +363,41 @@
         if(info.badges.includes('One Owner'))art('One Owner','owner','./assets/carfax-one-owner.png');
         if(info.badges.includes('No accidents reported'))art('No accidents reported','history','./assets/carfax-no-reported-accidents.png');
       }
-      // Photos and video stay in the viewer. Documents is the only folder action.
-      if(typeof documents==='function'){
+      if(Array.isArray(documents) && documents.length){
         const button=add('button','Documents',nav,'lk-documents');
-        button.type='button';
-        button.onclick=()=>{video?.pause();documents()};
-      }else if(typeof documents==='string' && /^\/d\/[\w-]{22}$/.test(location.pathname) &&
-               documents===location.pathname+'/files/documents'){
-        const a=add('a','Documents',nav,'lk-documents');
-        a.href=documents;a.target='_blank';a.rel='noopener noreferrer';
-        add('span','↗',a).setAttribute('aria-hidden','true');
+        button.type='button';button.setAttribute('aria-expanded','false');
+        const list=add('div','',nav,'lk-document-list');list.hidden=true;
+        const counts=[0,0];
+        for(const doc of documents){
+          const n=++counts[Number(doc.more)];
+          const name=(doc.more?'More document':'Vehicle document')+' '+n;
+          if(doc.sample){
+            const sample=add('details','',list);
+            add('summary',name,sample);add('p',doc.sample,sample);
+          }else if(Number.isSafeInteger(doc.slot) && doc.slot>=0 && /^\/d\/[\w-]{22}$/.test(location.pathname)){
+            const a=add('a',name,list);
+            a.href=location.pathname+'/documents/'+doc.slot;
+            a.target='_blank';a.rel='noopener noreferrer';
+            add('span','↗',a).setAttribute('aria-hidden','true');
+          }else if(typeof doc.load==='function'){
+            const open=add('button',name,list);open.type='button';
+            open.onclick=async()=>{
+              open.disabled=true;
+              try{
+                const href=await doc.load();
+                if(abort.signal.aborted || !open.isConnected)return;
+                if(!/^https:\/\/drive\.google\.com\/file\/d\/[\w-]{16,128}\/view$/.test(href))throw Error();
+                const a=add('a',name,list);a.href=href;a.target='_blank';a.rel='noopener noreferrer';
+                a.hidden=true;a.click();a.remove();
+              }catch{open.textContent='Document unavailable'}
+              finally{open.disabled=false}
+            };
+          }
+        }
+        button.onclick=()=>{
+          list.hidden=!list.hidden;button.setAttribute('aria-expanded',String(!list.hidden));
+          if(!list.hidden)el.querySelector('video')?.pause();
+        };
       }
     }
     const footer=add('footer','',main);

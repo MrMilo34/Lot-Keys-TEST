@@ -14,15 +14,18 @@ function permitted(bound,record){
      record.authorizedSender!==bound.sender || record.approved!==true ||
      record.signedOutVerified!==true || record.public!==true || record.trashed!==false ||
      restricted(record) || record.resourceKey || record.shortcutDetails ||
-     !['video/mp4','video/webm','video/quicktime'].includes(record.mimeType) ||
+     (bound.kind==='document'
+       ? record.mimeType!=='application/pdf' || !bound.parent || record.parent!==bound.parent ||
+         record.bindingVerified!==true || record.kind!=='document'
+       : !['video/mp4','video/webm','video/quicktime'].includes(record.mimeType)) ||
      !readerOnly(record))return false;
   if(bound.source==='profile')return !record.owner && !bound.owner;
   return bound.source==='more' && bound.owner===bound.sender && record.owner===bound.sender;
 }
-function reference(lookup,session,vehicle,row,more){
-  if(!row || row.kind!=='video' || row.public!==true || restricted(row) ||
+function reference(lookup,session,vehicle,row,more,kind='video'){
+  if(!row || row.kind!==kind || !['video','document'].includes(kind) || row.public!==true || restricted(row) ||
      row.store!==session.store || row.vehicle!==vehicle || !validId(row.id))return null;
-  const bound=Object.freeze({id:row.id,hash:row.hash,store:row.store,vehicle:row.vehicle,
+  const bound=Object.freeze({kind,parent:row.parent,id:row.id,hash:row.hash,store:row.store,vehicle:row.vehicle,
     sender:session.sub,owner:row.owner,source:more?'more':'profile'});
   // Do not retain a media loader, file contents, temporary credentials or a folder URL.
   return async()=>{

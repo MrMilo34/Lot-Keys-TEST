@@ -3325,37 +3325,67 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
     const id=String(vehicle.id||''),d=vehicle.drive||{},profiles=[],extras=[];
     const result={profiles,extras,facebook:[],scope:{vehicle:id,store:scope.store,sender:scope.sub}};
     if(!id || !d.profileFolderId || !s.inventoryId || vehicle.storeFolderId && vehicle.storeFolderId!==scope.store)return result;
-    const fields='id,name,mimeType,parents,trashed,appProperties,properties,md5Checksum,ownedByMe,permissions(type,role,deleted,expirationTime,allowFileDiscovery)';
+    const fields='id,name,mimeType,parents,trashed,appProperties,properties,md5Checksum,ownedByMe,resourceKey,shortcutDetails,permissions(type,role,deleted,expirationTime,allowFileDiscovery)';
     const children=parent=>listFiles("'"+qEscape(parent)+"' in parents and trashed = false",'files('+fields+')');
-    const parentOk=(f,p)=>f?.trashed===false && f.parents?.includes(p);
+    const parentOk=(f,p)=>!!p && f?.trashed===false && f.parents?.length===1 && f.parents[0]===p && !f.shortcutDetails;
     const props=f=>({...f.properties,...f.appProperties});
     const restricted=record=>[record,record?.appProperties,record?.properties].some(obj=>obj && (
-      /internal|private|staffonly/i.test(String(obj.lotkeysRole||'')) ||
+      /internal|private|staff/i.test(String(obj.lotkeysRole||'')) ||
       ['internal','private','isPrivate','internalOnly','lotkeysPrivate','lotkeysInternal'].some(k=>/^(true|yes|1)$/i.test(String(obj[k]))) ||
       ['visibility','lotkeysVisibility'].some(k=>obj[k]!=null && !['public','shareable'].includes(obj[k])) ||
       ['public','shareable','customerVisible'].some(k=>[false,'false',0,'0'].includes(obj[k]))));
+    // Owner-created folders use appProperties. The processor writes public
+    // properties with an explicit role and vehicle. Reject conflicting markers.
+    const consistent=f=>[f.properties,f.appProperties].every(p=>!p ||
+      ((!p.lotkeysStoreId || p.lotkeysStoreId===scope.store) &&
+       (!p.lotkeysVehicleId || p.lotkeysVehicleId===id) &&
+       Object.keys(p).every(k=>!k.startsWith('lotkeys') || props(f)[k]===p[k])));
+    const roles={lotkeysVehicleShared:'vehicleShared',lotkeysVehiclePhotos:'vehiclePhotos',
+      lotkeysVehicleVideos:'vehicleVideos',lotkeysVehicleDocuments:'vehicleDocuments'};
     const folder=async(parent,key,value)=>{
-      const matches=(await children(parent)).filter(f=>parentOk(f,parent)&&f.mimeType===FOLDER_MIME && !restricted(f) &&
-        props(f)[key]===value && (!props(f).lotkeysVehicleId||props(f).lotkeysVehicleId===id));
+      const matches=(await children(parent)).filter(f=>{
+        if(!parentOk(f,parent) || f.mimeType!==FOLDER_MIME || restricted(f) || !consistent(f))return false;
+        const p=props(f),role=roles[key];
+        if(!role)return p[key]===value && (!p.lotkeysContributionUser || p.lotkeysContributionUser===sender) &&
+          (key!=='lotkeysMoreVehicleId' || !p.lotkeysRole || p.lotkeysRole==='moreVehicle');
+        if(p.lotkeysContributionUser || p.lotkeysListingAssetId || p.lotkeysMoreVehicleId ||
+           (p.lotkeysRole && p.lotkeysRole!==role) ||
+           Object.keys(roles).some(k=>p[k]!=null && (k!==key || p[k]!==id)))return false;
+        return p[key]===id || (f.properties?.lotkeysRole===role && f.properties.lotkeysVehicleId===id);
+      });
       return matches.length===1?matches[0].id:'';
     };
     const eligible=(f,parent,source,kind)=>{
-      if(!parentOk(f,parent) || restricted(f) || !f.md5Checksum || props(f).lotkeysVehicleId!==id ||
+      if(!parentOk(f,parent) || !consistent(f) || restricted(f) || !f.md5Checksum || props(f).lotkeysVehicleId!==id ||
          [f.properties,f.appProperties].some(p=>p && ((p.lotkeysVehicleId && p.lotkeysVehicleId!==id) ||
            (p.lotkeysStoreId && p.lotkeysStoreId!==scope.store) || (p.lotkeysContributionUser && p.lotkeysContributionUser!==sender))) ||
          props(f).lotkeysAssetKind!==(source==='facebook'?'listingPhoto':kind) ||
          !f.permissions?.some(p=>!p.deleted && p.type==='anyone' && p.role==='reader') ||
          f.permissions.some(p=>!p.deleted && p.type==='anyone' &&
            (p.role!=='reader' || p.expirationTime || p.allowFileDiscovery===true)))return false;
-      if(kind==='video'?!/^video\/(mp4|webm|quicktime)$/i.test(f.mimeType):!/^image\/(jpeg|png|webp|avif|gif)$/i.test(f.mimeType))return false;
+      if(kind==='document'){
+        if(f.mimeType!=='application/pdf' || f.resourceKey || props(f).lotkeysListingAssetId ||
+           !/^[\w-]{16,128}$/.test(f.id) || (props(f).lotkeysRole &&
+             !(source==='more' && props(f).lotkeysRole==='vehicleContributionAsset')))return false;
+      }else if(kind==='video'?!/^video\/(mp4|webm|quicktime)$/i.test(f.mimeType):!/^image\/(jpeg|png|webp|avif|gif)$/i.test(f.mimeType))return false;
       if(source==='more')return f.ownedByMe===true && props(f).lotkeysContributionUser===sender;
       if(source==='facebook')return f.ownedByMe===true && !props(f).lotkeysContributionUser;
       return !props(f).lotkeysContributionUser && !props(f).lotkeysListingAssetId;
     };
     const row=(file,parent,source,kind)=>({
-      store:scope.store,vehicle:id,id:file.id,hash:file.md5Checksum,public:true,kind,owner:source==='profile'?'':scope.sub,
+      store:scope.store,vehicle:id,id:file.id,hash:file.md5Checksum,public:true,kind,parent,owner:source==='profile'?'':scope.sub,
       load:async()=>{
         await current();
+        if(kind==='document'){
+          // Re-resolve the authenticated path before opening a specific file.
+          const auth=await directoryIdentity();
+          if(auth.userName!==sender || Object.keys(scope).some(k=>scope[k]!==auth.scope[k]))throw Error('Account changed');
+          const media=await directoryPhotos(vehicle,scope,sender,false,auth.moreId);
+          const rows=source==='more'?media.extras:media.profiles;
+          if(!rows.some(r=>r.kind===kind && r.id===file.id && r.parent===parent && r.hash===file.md5Checksum))
+            throw Error('Document unavailable');
+          return 'https://drive.google.com/file/d/'+file.id+'/view';
+        }
         if(source==='facebook'){
           const active=await existingListingPhotos(id,sender);
           if(includeFacebook!==true || active?.id!==parent || !active.files.some(f=>f.id===file.id))throw Error('Listing changed');
@@ -3369,15 +3399,25 @@ async function queueVehicleState(v,{onProgress=()=>{}}={}){
       }
     });
     const profile=await driveGet(d.profileFolderId,fields);
-    if(!parentOk(profile,s.inventoryId)||props(profile).lotkeysVehicleId!==id || restricted(profile) || restricted(vehicle))return result;
-    const specs=[['photo','photos','Photos'],['video','videos','Videos']];
+    if(!parentOk(profile,s.inventoryId)||profile.id!==d.profileFolderId||profile.mimeType!==FOLDER_MIME||
+       !consistent(profile)||(props(profile).lotkeysRole && props(profile).lotkeysRole!=='vehicleProfile')||
+       props(profile).lotkeysVehicleId!==id || restricted(profile) || restricted(vehicle))return result;
+    const specs=[['photo','photos','Photos'],['video','videos','Videos'],['document','documents','Documents']];
     if(d.sharedFolderId && !vehicle.shareWarning && await folder(profile.id,'lotkeysVehicleShared',id)===d.sharedFolderId){
       for(const [kind,key,label] of specs){
         const parent=d[key+'FolderId'];
         if(!parent || await folder(d.sharedFolderId,'lotkeysVehicle'+label,id)!==parent)continue;
         const rows=(await children(parent)).filter(f=>eligible(f,parent,'profile',kind));
+        if(kind==='document'){
+          for(const file of rows){
+            const blocked=(vehicle.documents||[]).some(item=>restricted(item) &&
+              [item.officialDriveFileId,item.driveFileId].includes(file.id));
+            if(!blocked)profiles.push(row(file,parent,'profile',kind));
+          }
+          continue;
+        }
         for(const item of vehicle[key]||[]){
-          const file=rows.find(f=>f.id===item.driveFileId);
+          const file=rows.find(f=>f.id===(item.officialDriveFileId||item.driveFileId));
           if(file && !restricted(item))profiles.push(row(file,parent,'profile',kind));
         }
       }
@@ -5215,7 +5255,11 @@ async function resumePendingContributionSubmissions(){if(storeTransitionBusy)ret
       if(!window.LotKeysDirectory)return toast('Directory unavailable. Nothing copied.');
       try{
         const option=$('#directory-fb-option');
-        const include=option?.hidden===false && $('#directory-fb')?.checked===true && await currentUserCan('useListings');
+        const toggle=$('#directory-fb'),requested=option?.hidden===false && toggle?.checked===true;
+        // Consume synchronously so a second Copy cannot reuse a previous opt-in.
+        // The tag previews the pending choice without issuing a share.
+        if(copy && toggle?.checked){toggle.checked=false;toggle.onchange?.()}
+        const include=requested && await currentUserCan('useListings');
         const result=await DriveSync.prepareDirectory(v,directoryScope,include);
         if(!modal.open || modal.dataset.openToken!==openToken)return;
         window.LotKeysDirectory.preview(result.info,null,null,()=>result,include,copy,null,v.id);

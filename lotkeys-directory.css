@@ -49,6 +49,10 @@
 .lk-page .lk-switch>button{font-size:24px;padding:3px 12px}
 
 .lk-page nav button.lk-documents{margin:0;padding:14px 0;border-radius:0;background:white;color:var(--lk-ink);border-bottom:1px solid #dce5e2;text-align:left;font-weight:650}
+.lk-document-list{padding:0 14px;background:#f2f7f5;border-radius:10px}
+.lk-document-list[hidden]{display:none}
+.lk-document-list summary{cursor:pointer;font-weight:600;padding:14px 0;color:var(--lk-ink)}
+.lk-document-list p{padding:0 0 14px;line-height:1.5;margin:0}
 .lk-staff-row{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;width:100%}
 .lk-staff-row #directory-fb-option{display:flex;flex:0 0 74px;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2;font:600 12px/1.2 system-ui;color:#164a40;background:#e3f3eb;border-radius:9px;padding:4px}
 .lk-staff-row #directory-fb-option[hidden],.lk-demo [hidden]{display:none!important}

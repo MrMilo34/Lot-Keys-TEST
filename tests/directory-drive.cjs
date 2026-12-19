@@ -14,21 +14,34 @@ function fixture(){
       approved:true,signedOutVerified:true,public:true,trashed:false,mimeType:'video/webm',
       permissions:[{type:'anyone',role:'reader'}]});
   }
-  const {destinations,inventory}=require('./directory-folders.fixture.cjs');
-  const folders=Object.fromEntries(['photos','videos','documents'].map(k=>[k,inventory(k)]));
-  return {records,folders,lookupFolder:async bound=>folders[bound.kind],lookup:async bound=>records.get(bound.id),
+  // Resolve the same vehicle for both accounts. Each issuer independently
+  // verifies the common records and only that account's own documents.
+  for(const rep of ['alex','sam']){
+    const subject='subject-'+rep;
+    for(const more of [false,true]){
+      const id=more?'SyntheticMoreFile-'+rep:'SyntheticInspection01';
+      records.set(subject+':'+id,{id,store:'pine',vehicle:'vehicle-pine',kind:'document',
+        parent:more?'sender-documents':'documents',hash:id,owner:more?subject:'',
+        authorizedSender:subject,source:more?'more':'profile',approved:true,bindingVerified:true,
+        signedOutVerified:true,public:true,trashed:false,mimeType:'application/pdf',
+        permissions:[{type:'anyone',role:'reader'}]});
+    }
+  }
+  const samBase={...records.get(ids.walk),authorizedSender:'subject-sam'};
+  const samMore={...records.get(ids.extra),authorizedSender:'subject-sam',owner:'subject-sam',
+    id:'SyntheticPersonalSam02',hash:'second-sam'};
+  records.set('subject-sam:'+samBase.id,samBase);
+  records.set('subject-sam:'+samMore.id,samMore);
+  return {records,lookup:async bound=>records.get(bound.kind==='document'||bound.sender==='subject-sam'?
+      bound.sender+':'+bound.id:bound.id),
     bindSample(data){
       if(data.settings.storeFolderId!=='pine')return;
       const v=data.vehicles[0];
-      for(const file of data.files){
-        const ids={shared:destinations.sharedFolderId,photos:destinations.photosFolderId,videos:destinations.videosFolderId};
-        file.id=ids[file.id]||file.id;file.parents=file.parents.map(id=>ids[id]||id);
-      }
-      Object.assign(v.drive,destinations);
       v.videos[0].driveFileId=ids.walk;
       for(const file of data.files){
         if(file.id==='walk')file.id=ids.walk;
         if(file.id==='second-alex')file.id=ids.extra;
+        if(file.id==='second-sam')file.id=samMore.id;
       }
       // Stop the test if the resolver attempts to read either video blob.
       for(const id of Object.values(ids))Object.defineProperty(data.bytes,id,{get(){throw Error('Video byte fallback')}});
@@ -112,31 +125,35 @@ function localTls(){
       }
       await play(ids.walk);
       assert.equal(await p.locator('.lk-files,.lk-files-label').count(),0);
-      const docs=p.getByRole('link',{name:'Documents',exact:true});
-      const endpoint=url+'/files/documents';
-      assert.equal(await docs.evaluate(el=>el.href),endpoint);
-      for(const kind of ['photos','videos']){
-        assert.equal(await p.locator('a[href$="/files/'+kind+'"]').count(),0);
+      const docs=p.getByRole('button',{name:'Documents',exact:true});
+      await docs.tap();
+      const links=p.locator('.lk-document-list a');
+      assert.equal(await links.count(),2);
+      const resolve=i=>ctx.request.get(url+'/documents/'+i,{maxRedirects:0});
+      for(const kind of ['photos','videos','documents']){
         assert.equal((await ctx.request.get(url+'/files/'+kind,{maxRedirects:0})).status(),404);
       }
-      const resolve=()=>ctx.request.get(endpoint,{maxRedirects:0});
-      const r=await resolve();
-      assert.equal(r.status(),302);
-      const dir=drive.folders.documents;
-      assert.equal(r.headers().location,'https://drive.google.com/drive/folders/'+dir.folder.id);
-      dir.folder.approved=false;
-      assert.equal((await resolve()).status(),404);
-      assert.equal((await (await ctx.request.get(url+'/details')).json()).documents,false);
-      dir.folder.approved=true;
-      const saved=dir.files;
-      dir.files=[];
+      const base=drive.records.get('subject-alex:SyntheticInspection01');
+      const more=drive.records.get('subject-alex:SyntheticMoreFile-alex');
+      for(const [i,record] of [base,more].entries()){
+        assert.equal(await links.nth(i).evaluate(el=>el.href),url+'/documents/'+i);
+        const r=await resolve(i);assert.equal(r.status(),302);
+        assert.equal(r.headers().location,'https://drive.google.com/file/d/'+record.id+'/view');
+      }
+      const slots=async()=> (await (await ctx.request.get(url+'/details')).json()).documents;
+      base.approved=false;
+      assert.equal((await resolve(0)).status(),404);
+      assert.deepEqual(await slots(),[{slot:1,more:true}]);
+      more.parent='staff';
       const empty=await show(browser,url);
-      assert.equal(await empty.page.getByRole('link',{name:'Documents',exact:true}).count(),0);
-      assert.equal((await resolve()).status(),404);
+      assert.equal(await empty.page.locator('.lk-documents').count(),0);
+      assert.equal((await resolve(1)).status(),404);
       await empty.ctx.close();
-      dir.files=saved;
+      base.approved=true;
+      assert.deepEqual(await slots(),[{slot:0,more:false}]);
+      more.parent='sender-documents';
       await p.bringToFront();
-      if(process.env.LK_SHOTS)await p.screenshot({path:process.env.LK_SHOTS+'/dir6-'+browser.browserType().name()+'.png'});
+      if(process.env.LK_SHOTS)await p.screenshot({path:process.env.LK_SHOTS+'/dir9-'+browser.browserType().name()+'.png'});
       await p.tap('[aria-label="Next video"]');await play(ids.extra);
       await p.tap('.lk-photos');assert.equal(await p.locator('iframe').count(),0);
       assert.equal(await p.locator('.lk-slides>button').count(),3);
@@ -158,7 +175,7 @@ function localTls(){
     await s.getByRole('button',{name:'Revoke link',exact:true}).tap();
     await s.getByText('Link revoked.',{exact:true}).waitFor();
     assert.equal((await denied.ctx.request.get(withFB+'/e/1')).status(),404);
-    assert.equal((await denied.ctx.request.get(withFB+'/files/documents',{maxRedirects:0})).status(),404);
+    assert.equal((await denied.ctx.request.get(withFB+'/documents/0',{maxRedirects:0})).status(),404);
     await denied.ctx.close();
     drive.records.get(ids.walk).approved=true;
     const {page:sam}=await open(chrome,true);
@@ -168,7 +185,19 @@ function localTls(){
     await sam.tap('#copy-directory-link');await sam.waitForSelector('.lk-dialog .lk-view');
     const samUrl=await sam.evaluate(()=>navigator.clipboard.readText());
     const samDetails=await (await sam.request.get(samUrl+'/details')).json();
-    assert.equal(samDetails.info.rep,'Sam Lee');assert.equal(samDetails.videos,0);assert.equal(samDetails.documents,false);
+    assert.equal(samDetails.info.rep,'Sam Lee');assert.equal(samDetails.videos,2);
+    for(const [i,id] of [ids.walk,'SyntheticPersonalSam02'].entries()){
+      const file=await (await sam.request.get(samUrl+'/e/'+i)).json();
+      assert.equal(file.file,id);
+    }
+    drive.records.get('subject-sam:SyntheticPersonalSam02').owner='subject-alex';
+    assert.equal((await sam.request.get(samUrl+'/e/1')).status(),404);
+    assert.deepEqual(samDetails.documents,[{more:false,slot:0},{more:true,slot:1}]);
+    for(const [i,id] of ['SyntheticInspection01','SyntheticMoreFile-sam'].entries()){
+      const r=await sam.request.get(samUrl+'/documents/'+i,{maxRedirects:0});
+      assert.equal(r.headers().location,'https://drive.google.com/file/d/'+id+'/view');
+    }
+    assert.equal((await sam.request.get(samUrl+'/documents/2',{maxRedirects:0})).status(),404);
     await sam.context().close();
     await s.bringToFront();
     drive.records.clear();

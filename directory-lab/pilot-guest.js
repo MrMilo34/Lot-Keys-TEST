@@ -17,7 +17,7 @@
     const photos=data.photos.map((more,i)=>({more,load:async()=>(await read('p/'+i)).blob()}));
     const videos=Array.from({length:data.videos},(_,i)=>data.drive?
       {driveFile:async()=>(await (await read('e/'+i)).json()).file}:base+'/v/'+i);
-    const documents=data.drive && data.documents===true?base+'/files/documents':null;
+    const documents=data.documents;
     stop=window.renderDirectory(target,data.info,videos,null,photos,documents);
     if(data.drive && !videos.length){
       const note=document.createElement('p');note.className='lk-note';

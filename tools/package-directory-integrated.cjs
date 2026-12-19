@@ -24,7 +24,7 @@ function fn(s,name){
   throw Error('Incomplete '+name);
 }
 const declarations=['uid','esc','money','fmtOdo','sortOptions'].map(n=>app.split('\n').find(l=>l.startsWith('  const '+n+'=')));
-const functions='sortVehicleLike toast blobUrl empty normalizedAdminLevel vehicleCard setCardOpening bindVehicleCards renderVehicles applyVehiclePageSearch showVehicle isLegacyVehicleProfile isVehicleProfileOwner getOpenDeletionRequests pendingDealHeaderHtml videoGalleryHtml attachmentGalleryHtml carfaxBrandHtml carfaxFindingsHtml vehicleThumbHtml mediaStateForVehicle mediaProgressText vehicleDriveSyncPresentation nativeHandoffTimingHtml sameUserName vehicleContributionReviewHtml pendingDealReviewHtml vehicleCreatorStripHtml profileInitials syncCardClass viewerVehicleFlagHtml scoreVehicleSearch getDeletionRequests assetViewUrl vehiclePlaceholderHtml mediaBytesText liveProgressIsActive openVehicleContributionRequests pendingContributionRequests contributionResolutionIds getOpenPendingDealRequests normalizeVehicleSearchText getPendingDealRequests'.split(' ').map(n=>fn(app,n));
+const functions='sortVehicleLike toast blobUrl empty normalizedAdminLevel vehicleCard setCardOpening bindVehicleCards renderVehicles applyVehiclePageSearch showVehicle isLegacyVehicleProfile isVehicleProfileOwner getOpenDeletionRequests pendingDealHeaderHtml videoGalleryHtml attachmentGalleryHtml carfaxBrandHtml carfaxFindingsHtml vehicleThumbHtml mediaStateForVehicle mediaProgressText vehicleDriveSyncPresentation nativeHandoffTimingHtml sameUserName vehicleContributionReviewHtml pendingDealReviewHtml vehicleCreatorStripHtml userFavoriteBadge cleanTagline userLotLevel awardAvatarHtml taglineValid placementClass safeAccentColor profileInitials syncCardClass viewerVehicleFlagHtml scoreVehicleSearch getDeletionRequests assetViewUrl vehiclePlaceholderHtml mediaBytesText liveProgressIsActive openVehicleContributionRequests pendingContributionRequests contributionResolutionIds getOpenPendingDealRequests normalizeVehicleSearchText getPendingDealRequests'.split(' ').map(n=>fn(app,n));
 const source=[
   slice(app,'  const $=','  // DriveSync'),
   ...declarations,...functions,fn(html,'comparisonContext'),fn(html,'workspaceIdsForAccount'),
@@ -46,10 +46,10 @@ const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta nam
   '</style></head>'+shell+assets+js+'</body></html>';
 if(/apps\.googleusercontent\.com|AIza[\w-]{30}|BEGIN PRIVATE|<script[^>]+src=/i.test(page))throw Error('Unexpected configuration');
 const output=page.replaceAll('./assets/lotkeys-default-logo.png','data:image/png;base64,'+fs.readFileSync('assets/lotkeys-default-logo.png').toString('base64'));
-if(!pilot)return output.replaceAll('.57 DIR.3','.57 DIR.8')
-  .replace('Hosting, folders and sync are offline.','Pine has a sample document. Lake has none. No links are sent.');
+if(!pilot)return output.replaceAll('.57 DIR.3','.57 DIR.9')
+  .replace('Hosting, folders and sync are offline.','Try Alex and Sam at Pine, then Lake with no documents. No link is sent.');
 return output.replace("connect-src 'none'","connect-src 'self'")
-  .replaceAll('.57 DIR.3','.57 DIR.8')
+  .replaceAll('.57 DIR.3','.57 DIR.9')
   .replace('Hosting, folders and sync are offline.','Temporary pilot links only. Folders and sync are offline.')
   .replaceAll('Private preview only · hosting unavailable. No link will be copied.', 'Synthetic pilot · temporary link · expires in 30 minutes.')
   .replace('Private test · only verified shareable listing photos qualify. No live link.', 'Synthetic pilot · includes verified listing photos.');

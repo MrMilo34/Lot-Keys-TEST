@@ -41,15 +41,15 @@ function resolveFixture(drive=null){
     'const scope=await comparisonContext();',
     'if(include && !await existingListingPhotos(v.id,data.user.userName))throw Error();',
     'const result=await prepareDirectory(v,scope,include);',
-    'return {result,scope,destinations:v.drive};})()'].join('\n');
+    'return {result,scope};})()'].join('\n');
   const script=new vm.Script(code);
   return async(account,assets,vehicle,include)=>{
     const rows=new WeakMap();
     const scoped=drive?{snapshot(session,v,store,media,...rest){
-      for(const row of [...media.profiles,...media.extras])if(row.kind==='video')rows.set(row.load,row);
+      for(const row of [...media.profiles,...media.extras])rows.set(row.load,row);
       return directory.snapshot(session,v,store,media,...rest);
     }}:directory;
-    const {scope,result,destinations}=await script.runInNewContext({window:{LotKeysDirectory:scoped,LotKeysListingStorage:storage},
+    const {scope,result}=await script.runInNewContext({window:{LotKeysDirectory:scoped,LotKeysListingStorage:storage},
       bindSample:drive?.bindSample,account,vehicle,include,clips:assets.clips,Blob,atob,sample:async i=>new Blob([Buffer.from(assets.photos[i],'base64')],{type:'image/png'})});
     // This pilot has no real dealership listing or CARFAX destination.
     const info={...result.info,links:[],report:'',badges:[]};
@@ -66,14 +66,17 @@ function resolveFixture(drive=null){
         const ref=require('./pilot-drive.cjs').reference(drive.lookup,scope,vehicle,rows.get(item.load),item.more);
         if(ref && await ref())refs.push(ref);
       }
-      const check=require('./pilot-drive.cjs').folderReference(drive.lookupFolder,scope,vehicle,destinations,'documents');
-      const documents=check && await check()?check:null;
+      const documents=[];
+      for(const item of result.documents){
+        const ref=require('./pilot-drive.cjs').reference(drive.lookup,scope,vehicle,rows.get(item.load),item.more,'document');
+        if(ref && await ref())documents.push({more:item.more,ref});
+      }
       return {store:scope.store,subject:scope.sub,vehicle,p,v:[],refs,documents,
         details:{info,photos:result.photos.map(item=>item.more),videos:refs.length,drive:true}};
     }
     const v=await Promise.all(result.videos.map(load));
     if(!p.length||!v.length)throw Error();
-    return {store:scope.store,subject:scope.sub,vehicle,p,v,
+    return {store:scope.store,subject:scope.sub,vehicle,p,v,documents:result.documents.map(d=>({more:d.more})),
       details:{info,photos:result.photos.map(item=>item.more),videos:v.length}};
   };
 }

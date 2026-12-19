@@ -41,12 +41,32 @@ async function fixture(account){
   folder('photos','shared',{lotkeysVehiclePhotos:id});
   folder('videos','shared',{lotkeysVehicleVideos:id});
   folder('documents','shared',{lotkeysVehicleDocuments:id});
-  if(!lake)files.push({id:'sample-inspection',parents:['documents'],vehicle:id,store:storeId,
-    approved:true,title:'Sample inspection summary',trashed:false});
+  if(!lake){
+    // The same Pine vehicle uses the processor's property layout for both reps.
+    for(const file of files.filter(f=>['profile','shared','photos','videos','documents'].includes(f.id))){
+      file.properties={lotkeysRole:'vehicle'+file.id[0].toUpperCase()+file.id.slice(1),lotkeysVehicleId:id};
+      file.appProperties={};
+    }
+  }
   folder('group',moreId,{lotkeysMoreVehicleId:id});
   folder('customer','group',{lotkeysRole:'moreClientMedia'});
   folder('personal','customer',{lotkeysRole:'morePhotos'});
   folder('clips','customer',{lotkeysRole:'moreVideos'});
+  folder('sender-documents','customer',{lotkeysRole:'moreDocuments',lotkeysVehicleId:id});
+  function doc(key,parent,author,hash=key,fields={}){
+    files.push({id:key,parents:[parent],trashed:false,ownedByMe:!!author,md5Checksum:hash,
+      mimeType:'application/pdf',permissions:[{type:'anyone',role:'reader'}],
+      appProperties:{lotkeysVehicleId:id,lotkeysAssetKind:'document',
+        ...(author?{lotkeysContributionUser:author}:{}),...fields}});
+  }
+  if(!lake){
+    doc('SyntheticInspection01','documents','');
+    doc('SyntheticMoreFile-'+sender,'sender-documents',sender);
+    doc('SyntheticDuplicate01','sender-documents',sender,'SyntheticInspection01');
+  }
+  doc('SyntheticStaffFile01','documents','','internal',{visibility:'private'});
+  doc('SyntheticOtherUser01','sender-documents',sender==='sam'?'alex':'sam');
+  doc('SyntheticInternal001','sender-documents',sender,'hidden',{internal:true});
   function media(key,parent,blob,props={},hash=key){
     const kind=blob.type.startsWith('video')?'video':'photo';
     files.push({id:key,parents:[parent],ownedByMe:true,trashed:false,mimeType:blob.type,md5Checksum:hash,
@@ -55,7 +75,7 @@ async function fixture(account){
     return {id:key,driveFileId:key,blob,name:key};
   }
   const pics=await Promise.all([0,1,2,3].map(i=>sample(i,user.profileDisplayName)));
-  const vehicle={id,storeFolderId:storeId,name:'2024 Honda CR-V Sport',stock:'DEMO-12',year:2024,make:'Honda',model:'CR-V',
+  const vehicle={id,createdByUserName:'alex',storeFolderId:storeId,name:'2024 Honda CR-V Sport',stock:'DEMO-12',year:2024,make:'Honda',model:'CR-V',
     trim:'Sport',odometer:24680,price:34900,syncStatus:'synced',originalListingUrl:'https://example.invalid/'+storeId+'/DEMO-12',
     carfaxUrl:'https://example.invalid/'+storeId+'/history',sharedFolderUrl:'https://example.invalid/shared',
     drive:{directoryPdfUrl:'https://example.invalid/sheet.pdf',profileFolderId:'profile',sharedFolderId:'shared',photosFolderId:'photos',videosFolderId:'videos',documentsFolderId:'documents'},
@@ -82,37 +102,12 @@ async function fixture(account){
 }
 // Supply approved synthetic history only for the Pine sample, never to the app.
 const originalSnapshot=LotKeysDirectory.snapshot;
-// The private standalone file has no Drive access. Only show synthetic approved documents.
-function sampleDocuments(items){
-  const dialog=document.createElement('dialog');
-  dialog.className='lk-sample-files';
-  dialog.setAttribute('aria-label','Documents');
-  dialog.style.cssText='color:#173b36;background:#fff;border:0;border-radius:17px;padding:18px;width:min(86vw,520px);max-height:80dvh;overflow:auto;box-sizing:border-box';
-  const add=(tag,value='')=>{
-    const el=document.createElement(tag);el.textContent=value;dialog.append(el);return el;
-  };
-  const close=add('button','Close');
-  close.style.cssText='float:right;padding:10px 14px;border:0;color:white;background:#164f46;border-radius:10px';
-  close.onclick=()=>dialog.close();
-  add('strong','Documents').style.cssText='font:700 21px/40px system-ui';
-  add('p','DEMO-12 · View only · Sample files').style.cssText='color:#536d69;font:14px system-ui';
-  for(const item of items){
-    add('h3',item.title);
-    add('p','2024 Honda CR-V Sport');
-    add('p','This example shows where an approved inspection document opens. It contains no real inspection results.');
-  }
-  dialog.onclose=()=>dialog.remove();
-  document.body.append(dialog);dialog.showModal();
-}
 LotKeysDirectory.snapshot=(auth,vehicle,store,media,include)=>{
   const page=originalSnapshot(auth,vehicle,store,media,include,
     auth.store==='pine'?{status:'approved',vehicleId:vehicle.id,reportUrl:vehicle.carfaxUrl,conflict:false,
       oneOwner:true,noAccidentsReported:true}:null);
-  if(typeof pilot==='undefined'){
-    const docs=data.files.filter(f=>f.parents.includes(vehicle.drive.documentsFolderId));
-    if(docs.length && docs.every(f=>f.vehicle===vehicle.id && f.store===auth.store &&
-        f.trashed===false && f.approved===true))page.documents=()=>sampleDocuments(docs);
-  }
+  page.documents=page.documents.map(item=>({more:item.more,sample:item.more?
+    'Sample · '+page.info.rep+' · Additional vehicle notes':'Sample · Dealership inspection summary'}));
   return page;
 };
 function offline(){
@@ -126,7 +121,7 @@ window.open=offline;
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a,[role=button],input,select,label');
   if(!target)return;
-  if(!target.closest('a') && target.closest('.open-vehicle,#account,#inventory-page-search,#inventory-sort,.filter-check,#modal .close,#copy-directory-link,#open-directory-link,#directory-fb-option,#view-my-more-media,.lk-gallery,.lk-customer,.lk-sample-files,.lk-dialog button:not(.lk-pdf),#issued-links button'))return;
+  if(!target.closest('a') && target.closest('.open-vehicle,#account,#inventory-page-search,#inventory-sort,.filter-check,#modal .close,#copy-directory-link,#open-directory-link,#directory-fb-option,#view-my-more-media,.lk-gallery,.lk-customer,.lk-dialog summary,.lk-dialog button:not(.lk-pdf),#issued-links button'))return;
   if(target.textContent.trim()==='Open Vehicle Listing Photos'||target.id==='open-share')return;
   e.preventDefault();e.stopImmediatePropagation();offline();
 },true);
