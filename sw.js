@@ -23,6 +23,8 @@ const CORE=[
   './lotkeys-hub-core.js',
   './lotkeys-hub-store.js',
   './lotkeys-listing-storage.js',
+  './lotkeys-directory.js',
+  './lotkeys-directory.css',
   './lotkeys-personal-preferences.js',
   './lotkeys-store-requests.js',
   './lotkeys-website-identity.js',

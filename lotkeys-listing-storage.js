@@ -115,5 +115,38 @@
     const keys=['schemaVersion','listingId','userName','vehicleId','vehicleName','marketplaceTitle','year','make','model','price','status','facebookUrl','updatedAt','createdAt','postedAt'];
     return entries.map(entry=>Object.fromEntries(keys.filter(key=>Object.hasOwn(entry,key)).map(key=>[key,entry[key]])));
   }
-  return {ensure, remap, summaries};
+  // The personal listing tree is authoritative. Never create/migrate folders to view them.
+  async function photoGroup(vehicle, listings, scope, drive) {
+    const {email, user, store, root, tree:s, deleted} = scope;
+    if (!vehicle || !user || !email || !store || !root || s?.listingStorageVersion !== 1 ||
+        s.rootId !== store || s.userName !== user || s.workspaceEmail?.toLowerCase() !== email ||
+        s.personalListingRootId !== root || !s.personalStoreListingsId || !s.listingAssetsId) return '';
+    const assets = listings.filter(l=>l.id && !deleted[l.id] && l.vehicleId===vehicle && l.ownerUserName===user)
+      .flatMap(l=>l.listingAssets || []);
+    if (!assets.length) return '';
+    const folder = f=>f?.mimeType===FOLDER && !f.trashed && f.ownedByMe===true;
+    const child = (f,id)=>folder(f) && f.parents?.includes(id);
+    const [account, dealership, library] = await Promise.all([root,s.personalStoreListingsId,s.listingAssetsId].map(id=>drive.get(id)));
+    if (!folder(account) || !child(dealership,root) || role(dealership)!=='personalStoreListings' ||
+        dealership.appProperties?.lotkeysStoreId!==store ||
+        !child(library,dealership.id) || role(library)!=='userListingAssets') return '';
+    const groups = (await drive.children(library.id)).filter(f=>child(f,library.id) && f.appProperties?.lotkeysListingAssetGroup===vehicle);
+    if (groups.length!==1) return '';
+    const photos = (await drive.children(groups[0].id)).filter(f=>child(f,groups[0].id) && role(f)==='listingAssetPhotos');
+    if (photos.length!==1 || !/^[\w-]+$/.test(photos[0].id)) return '';
+    const images = await drive.children(photos[0].id);
+    if (images.some(f=>!f.trashed && (!f.ownedByMe || f.appProperties?.lotkeysVehicleId!==vehicle))) return '';
+    const found=images.filter(f=>!f.trashed && f.ownedByMe && f.parents?.includes(photos[0].id) &&
+      /^image\//.test(f.mimeType) && f.appProperties?.lotkeysVehicleId===vehicle &&
+      assets.some(a=>a.driveFileId ? a.driveFileId===f.id : a.id && a.id===f.appProperties.lotkeysListingAssetId));
+    const eligible=found.filter(f=>assets.filter(a=>a.driveFileId ? a.driveFileId===f.id :
+      a.id && a.id===f.appProperties.lotkeysListingAssetId).every(a=>!a.private && !a.internal &&
+        a.shareable!==false && a.customerVisible!==false && (!a.visibility || ['public','shareable'].includes(a.visibility))));
+    return found.length ? {id:photos[0].id,files:eligible} : null;
+  }
+  async function photoFolder(...args){
+    const group=await photoGroup(...args);
+    return group ? 'https://drive.google.com/drive/folders/'+group.id : '';
+  }
+  return {ensure, remap, summaries, photoFolder, photoGroup};
 });
